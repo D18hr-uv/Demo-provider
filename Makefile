@@ -63,8 +63,8 @@ reset: ## Drop and recreate the dev database and local file storage, then migrat
 	scripts/db-setup.sh
 	$(MAKE) migrate
 
-worker: ## Process any queued knowledge jobs (e.g. after a crash)
-	cd $(API_DIR) && uv run python -m app.modules.knowledge.worker
+worker: ## Run the background worker: agent runs + knowledge jobs; recovers work after a crash (Ctrl+C stops)
+	cd $(API_DIR) && uv run python -m app.modules.orchestration.worker
 
 eval: ## Run the qualification evaluation set and rewrite docs/reports/qualification-eval.md
 	cd $(API_DIR) && uv run python -m app.modules.qualification.evaluation

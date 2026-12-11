@@ -14,6 +14,7 @@ from app.core.request_context import RequestContextMiddleware
 from app.db.session import get_engine
 from app.modules.knowledge.jobs import process_job
 from app.modules.knowledge.storage import ObjectStore
+from app.modules.orchestration.worker import run_pending
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -24,6 +25,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = get_engine(settings)
     app.state.object_store = ObjectStore(settings.storage_dir)
     app.state.run_knowledge_job = partial(process_job, app.state.engine, app.state.object_store)
+    app.state.run_worker = partial(run_pending, app.state.engine)
     # Order matters: RequestContext is added first so it runs INSIDE CORS; its 500 envelope
     # therefore still gets CORS headers and carries the request's own correlation ID.
     app.add_middleware(RequestContextMiddleware)

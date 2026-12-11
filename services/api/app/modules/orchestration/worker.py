@@ -1,0 +1,99 @@
+"""Agent worker (P6-08): claim leased tasks, advance runs, retry with backoff, recover crashes.
+
+Run: ``make worker`` (loops; also processes queued knowledge jobs). The API additionally kicks
+``run_pending`` after each request that queues work, so the demo works without the loop; the
+loop is what recovers work whose worker died.
+"""
+
+import logging
+import signal
+import time
+import uuid
+from datetime import datetime
+from types import FrameType
+
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
+
+from app.modules.orchestration import runner, tasks
+from app.modules.orchestration.models import TERMINAL, AgentRun, ApprovalRequest
+from app.modules.orchestration.service import RUN_TASK, add_step
+
+log = logging.getLogger(__name__)
+POLL_SECONDS = 2.0
+
+
+def expire_approvals(engine: Engine, now: datetime) -> int:
+    """Pending approvals past their expiry become expired; their runs are re-queued to move on."""
+    with Session(engine) as db, db.begin():
+        due = db.scalars(
+            select(ApprovalRequest)
+            .where(ApprovalRequest.status == "pending", ApprovalRequest.expires_at <= now)
+            .with_for_update(skip_locked=True)
+        ).all()
+        for a in due:
+            a.status = "expired"
+            run = db.scalar(select(AgentRun).where(AgentRun.id == a.run_id).with_for_update())
+            if run is not None and run.status == "waiting_approval":
+                run.status = "queued"
+                tasks.enqueue(db, run.tenant_id, RUN_TASK, run.id, run_after=now)
+        return len(due)
+
+
+def _fail_run(engine: Engine, run_id: uuid.UUID, code: str, now: datetime) -> None:
+    with Session(engine) as db, db.begin():
+        run = db.scalar(select(AgentRun).where(AgentRun.id == run_id).with_for_update())
+        if run is None or run.status in TERMINAL:
+            return
+        run.status, run.ended_at, run.error_code = "failed", now, code
+        add_step(db, run, "failed", f"Run failed: {code}.", data={"error_code": code})
+
+
+def run_pending(engine: Engine, now: datetime | None = None, limit: int = 10) -> int:
+    """One worker pass. Returns how many tasks were processed."""
+    now = now or tasks.utcnow()
+    expire_approvals(engine, now)
+    result = tasks.claim(engine, now, limit)
+    for gone in result.gave_up:
+        if gone.kind == RUN_TASK:
+            _fail_run(engine, gone.ref_id, "WORKER_GAVE_UP", now)
+    for task in result.claimed:
+        try:
+            if task.kind == RUN_TASK:
+                runner.advance(engine, task.ref_id)
+            tasks.complete(engine, task.id, now)
+        except Exception as exc:  # noqa: BLE001 — any failure is retried, then recorded
+            log.warning("task %s failed: %s", task.id, exc)
+            if tasks.fail_or_retry(engine, task.id, type(exc).__name__, now) == "failed":
+                if task.kind == RUN_TASK:
+                    _fail_run(engine, task.ref_id, "WORKER_FAILED", now)
+    return len(result.claimed)
+
+
+def main() -> None:  # pragma: no cover - process loop
+    from app.core.config import get_settings
+    from app.db.session import get_engine
+    from app.modules.knowledge import worker as knowledge_worker
+    from app.modules.knowledge.storage import ObjectStore
+
+    settings = get_settings()
+    engine = get_engine(settings)
+    store = ObjectStore(settings.storage_dir)
+    stopping = {"now": False}
+
+    def stop(signum: int, frame: FrameType | None) -> None:
+        stopping["now"] = True
+
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
+    print("worker: processing agent runs and knowledge jobs (Ctrl+C to stop)")
+    while not stopping["now"]:
+        knowledge_worker.run_pending(engine, store)
+        if run_pending(engine) == 0:
+            time.sleep(POLL_SECONDS)
+    engine.dispose()
+    print("worker: stopped")
+
+
+if __name__ == "__main__":
+    main()
