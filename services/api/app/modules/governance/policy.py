@@ -11,7 +11,7 @@ from typing import Literal
 
 from app.modules.tools.manifest import ToolSpec
 
-POLICY_VERSION = "gov-2026.12-p2"
+POLICY_VERSION = "gov-2026.12-p6"
 Outcome = Literal["ALLOW", "DENY", "REQUIRE_APPROVAL"]
 PRESETS = ("assistant", "supervised", "autonomous", "advanced")
 
@@ -24,6 +24,7 @@ class PolicyInputs:
     tool: ToolSpec | None
     grant_scopes: list[str] | None  # None = tool not granted
     requested_scopes: list[str] = field(default_factory=list)
+    emergency_stop: bool = False
 
     def inputs_hash(self) -> str:
         canonical = json.dumps(
@@ -38,6 +39,7 @@ class PolicyInputs:
                 if self.grant_scopes is not None
                 else None,
                 "requested_scopes": sorted(self.requested_scopes),
+                "emergency_stop": self.emergency_stop,
             },
             sort_keys=True,
             separators=(",", ":"),
@@ -59,6 +61,9 @@ def _deny(code: str) -> Decision:
 def evaluate(inputs: PolicyInputs) -> Decision:
     if not inputs.agent_status or inputs.autonomy_preset not in PRESETS or not inputs.tool_name:
         return _deny("MISSING_POLICY_INPUT")
+    # Tenant emergency stop: no side effects at all, read-only access continues (spec line 497).
+    if inputs.emergency_stop and inputs.tool is not None and inputs.tool.side_effect:
+        return _deny("KILL_SWITCH")
     if inputs.agent_status != "active":
         return _deny("AGENT_NOT_ACTIVE")
     if inputs.tool is None:

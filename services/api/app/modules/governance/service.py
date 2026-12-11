@@ -10,6 +10,7 @@ from app.modules.agents.service import require_agent
 from app.modules.governance.models import PolicyDecision
 from app.modules.governance.policy import PolicyInputs, evaluate
 from app.modules.governance.schemas import DecisionOut, EvaluateIn, EvaluateOut
+from app.modules.orchestration.controls import is_stopped
 from app.modules.tools.manifest import get_tool
 
 
@@ -30,6 +31,7 @@ def evaluate_action(
         tool=tool,
         grant_scopes=list(grant.scopes) if grant else None,
         requested_scopes=list(data.scopes),
+        emergency_stop=is_stopped(db, tenant_id),
     )
     decision = evaluate(inputs)
     row = PolicyDecision(

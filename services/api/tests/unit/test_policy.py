@@ -77,3 +77,44 @@ def test_inputs_hash_is_stable_and_sensitive() -> None:
     a, b = _in(), _in()
     assert a.inputs_hash() == b.inputs_hash()
     assert _in(requested_scopes=["knowledge:read"]).inputs_hash() != a.inputs_hash()
+
+
+def test_policy_version_is_p6() -> None:
+    assert POLICY_VERSION == "gov-2026.12-p6"
+
+
+@pytest.mark.parametrize(
+    ("tool", "preset"),
+    [("email.send", "advanced"), ("crm.note.create", "autonomous"), ("meeting.book", "advanced")],
+)
+def test_kill_switch_denies_side_effects_only(tool: str, preset: str) -> None:
+    spec = get_tool(tool)
+    assert spec is not None
+    d = evaluate(
+        _in(
+            tool_name=tool,
+            tool=spec,
+            grant_scopes=list(spec.scopes),
+            autonomy_preset=preset,
+            emergency_stop=True,
+        )
+    )
+    assert (d.outcome, d.reason_codes) == ("DENY", ["KILL_SWITCH"])
+
+
+def test_kill_switch_keeps_read_only_access() -> None:
+    spec = get_tool("knowledge.search")
+    assert spec is not None
+    d = evaluate(
+        _in(
+            tool_name="knowledge.search",
+            tool=spec,
+            grant_scopes=list(spec.scopes),
+            emergency_stop=True,
+        )
+    )
+    assert d.outcome == "ALLOW"
+
+
+def test_kill_switch_changes_inputs_hash() -> None:
+    assert _in(emergency_stop=True).inputs_hash() != _in(emergency_stop=False).inputs_hash()
