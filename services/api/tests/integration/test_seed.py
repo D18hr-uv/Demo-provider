@@ -141,3 +141,36 @@ def test_seeded_facts_use_current_not_expired_price(api) -> None:  # type: ignor
         "INR",
     )
     assert [x["text"] for x in facts["prohibited_claims"]] == ["Guaranteed return on investment"]
+
+
+def test_seed_knowledge_is_processed_approved_and_tenant_scoped(api) -> None:  # type: ignore[no-untyped-def]
+    from app.seeds.demo import SEED_PASSWORD, seed_knowledge
+
+    c = api()
+    engine, store = c.app.state.engine, c.app.state.object_store
+    for _ in range(2):
+        with Session(engine) as db, db.begin():
+            seed_demo(db)
+        seed_knowledge(engine, store)
+    c.post("/api/v1/auth/login", json={"email": SEED_EMAIL, "password": SEED_PASSWORD})
+    memberships = {
+        m["tenant_name"]: m["tenant_id"] for m in c.get("/api/v1/me").json()["data"]["memberships"]
+    }
+    results = {}
+    for name, tenant_id in memberships.items():
+        h = {"X-Tenant-ID": tenant_id}
+        sources = c.get("/api/v1/knowledge/sources", headers=h).json()["data"]
+        assert [s["status"] for s in sources] == ["active"], name
+        results[name] = c.post(
+            "/api/v1/knowledge/search", headers=h, json={"query": "Is there one-to-one mentoring?"}
+        ).json()["data"]["status"]
+    assert results == {"BrightPath Academy": "ANSWERED", "Northstar Flow": "ABSTAINED"}
+
+    h = {"X-Tenant-ID": memberships["Northstar Flow"]}
+    d = c.post(
+        "/api/v1/knowledge/search",
+        headers=h,
+        json={"query": "How much does Northstar Flow Platform cost per user?"},
+    ).json()["data"]
+    assert d["evidence"][0]["kind"] == "structured_fact"
+    assert "INR 1499.00" in d["answer"]

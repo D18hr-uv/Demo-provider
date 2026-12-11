@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.modules.agents.models import Agent
@@ -24,6 +24,7 @@ from app.modules.catalog.service import add_price, create_claim, create_product
 from app.modules.identity import repository as identity_repository
 from app.modules.identity.models import User
 from app.modules.identity.passwords import hash_password
+from app.modules.knowledge.storage import ObjectStore
 from app.modules.tenants.models import Membership, Tenant
 from app.modules.tenants.schemas import TenantCreate
 from app.modules.tenants.service import create_tenant
@@ -31,6 +32,7 @@ from app.modules.tenants.service import create_tenant
 SEED_EMAIL = "founder@example.test"
 SEED_PASSWORD = "local-demo-password"
 SEED_DIR = Path(__file__).resolve().parents[2] / "seed_data" / "businesses"
+KNOWLEDGE_DIR = SEED_DIR.parent / "knowledge"
 
 
 @dataclass(frozen=True)
@@ -124,6 +126,73 @@ def _seed_catalog_and_agents(
         update_agent(db, tenant_id, agent.id, user_id, AgentUpdate(status=status))
 
 
+def _seed_tenant_id(db: Session, user_id: uuid.UUID, name: str) -> uuid.UUID | None:
+    return db.scalar(
+        select(Tenant.id)
+        .join(Membership, Membership.tenant_id == Tenant.id)
+        .where(Tenant.name == name, Membership.user_id == user_id)
+    )
+
+
+def seed_knowledge(engine: Engine, store: ObjectStore) -> int:
+    """Upload, process and approve each business's demo document. Idempotent by title.
+
+    Runs in three committed steps because processing uses its own sessions (as in the API).
+    Returns the number of sources created.
+    """
+    from app.modules.knowledge.models import KnowledgeSource
+    from app.modules.knowledge.schemas import SourceForm
+    from app.modules.knowledge.service import approve_source, create_source
+    from app.modules.knowledge.worker import run_pending
+
+    created = 0
+    wanted: list[tuple[uuid.UUID, str]] = []
+    with Session(engine) as db, db.begin():
+        user = _seed_user(db)
+        for path in sorted(SEED_DIR.glob("*.json")):
+            spec = json.loads(path.read_text())
+            tenant_id = _seed_tenant_id(db, user.id, spec["tenant"]["name"])
+            if tenant_id is None:
+                continue
+            business_id = db.scalar(
+                select(BusinessProfile.id).where(
+                    BusinessProfile.tenant_id == tenant_id,
+                    BusinessProfile.display_name == spec["business"]["display_name"],
+                )
+            )
+            for doc in spec.get("knowledge", []):
+                wanted.append((tenant_id, doc["title"]))
+                exists = db.scalar(
+                    select(KnowledgeSource.id).where(
+                        KnowledgeSource.tenant_id == tenant_id,
+                        KnowledgeSource.title == doc["title"],
+                        KnowledgeSource.status != "deleted",
+                    )
+                )
+                if exists is not None:
+                    continue
+                data = (KNOWLEDGE_DIR / doc["file"]).read_bytes()
+                form = SourceForm(
+                    title=doc["title"], rights_basis=doc["rights_basis"], business_id=business_id
+                )
+                create_source(db, store, tenant_id, user.id, form, doc["file"], data, len(data) + 1)
+                created += 1
+    run_pending(engine, store)
+    with Session(engine) as db, db.begin():
+        user = _seed_user(db)
+        for tenant_id, title in wanted:
+            source = db.scalar(
+                select(KnowledgeSource).where(
+                    KnowledgeSource.tenant_id == tenant_id,
+                    KnowledgeSource.title == title,
+                    KnowledgeSource.status == "ready",
+                )
+            )
+            if source is not None:
+                approve_source(db, tenant_id, source.id, user.id)
+    return created
+
+
 def main() -> None:
     from app.core.config import get_settings
     from app.db.session import get_engine
@@ -134,8 +203,12 @@ def main() -> None:
     engine = get_engine(settings)
     with Session(engine) as db, db.begin():
         result = seed_demo(db)
+    docs = seed_knowledge(engine, ObjectStore(settings.storage_dir))
     engine.dispose()
-    print(f"seed: created={result.created} existing={result.existing} (login {SEED_EMAIL})")
+    print(
+        f"seed: created={result.created} existing={result.existing} documents={docs} "
+        f"(login {SEED_EMAIL})"
+    )
 
 
 if __name__ == "__main__":

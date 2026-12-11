@@ -78,5 +78,12 @@
         "email.send"
       ]
     }
+  ],
+  "knowledge": [
+    {
+      "file": "northstar-flow-overview.md",
+      "title": "Northstar Flow product overview",
+      "rights_basis": "owned"
+    }
   ]
 }

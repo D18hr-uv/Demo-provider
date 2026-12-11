@@ -56,11 +56,15 @@ format: ## Auto-format code
 	cd $(API_DIR) && uv run ruff check --fix . && uv run ruff format .
 	cd $(WEB_DIR) && npx prettier --write src
 
-reset: ## Drop and recreate the dev database, then migrate (DESTROYS local dev data)
+reset: ## Drop and recreate the dev database and local file storage, then migrate (DESTROYS local dev data)
 	cd $(API_DIR) && uv run python -m app.seeds.guard
+	rm -rf storage/objects
 	$(PG_BIN)/psql -h localhost -p $${PGPORT:-5432} -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS aisw_dev WITH (FORCE)"
 	scripts/db-setup.sh
 	$(MAKE) migrate
+
+worker: ## Process any queued knowledge jobs (e.g. after a crash)
+	cd $(API_DIR) && uv run python -m app.modules.knowledge.worker
 
 seed: ## Load synthetic demo data (idempotent; login founder@example.test / local-demo-password)
 	cd $(API_DIR) && uv run python -m app.seeds.demo

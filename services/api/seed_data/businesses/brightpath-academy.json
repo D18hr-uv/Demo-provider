@@ -70,5 +70,12 @@
         "crm.note.create"
       ]
     }
+  ],
+  "knowledge": [
+    {
+      "file": "brightpath-course-faq.md",
+      "title": "Data Analytics course FAQ",
+      "rights_basis": "owned"
+    }
   ]
 }
