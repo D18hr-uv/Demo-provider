@@ -52,7 +52,15 @@ def _coverage(query_terms: set[str], chunk: str) -> float:
 
 
 def _best_sentences(chunk: str, query_terms: set[str], limit: int = 2) -> str:
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", chunk) if s.strip()]
+    """Quote the statements that best match the query. Headings and questions are skipped:
+    they tend to echo the query rather than answer it."""
+    sentences = [
+        s.strip()
+        for s in re.split(r"(?<=[.!?])\s+|\n+", chunk)
+        if s.strip() and not s.lstrip().startswith("#") and not s.strip().endswith("?")
+    ]
+    if not sentences:
+        return chunk.strip()
     ranked = sorted(range(len(sentences)), key=lambda i: -len(query_terms & _terms(sentences[i])))
     keep = sorted(i for i in ranked[:limit] if query_terms & _terms(sentences[i]))
     return " ".join(sentences[i] for i in keep) or sentences[0]
