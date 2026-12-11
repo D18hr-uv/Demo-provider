@@ -1,5 +1,7 @@
 {
-  "tenant": { "name": "BrightPath Academy" },
+  "tenant": {
+    "name": "BrightPath Academy"
+  },
   "business": {
     "display_name": "BrightPath Academy",
     "legal_name": "BrightPath Learning LLP (fictional)",
@@ -13,5 +15,60 @@
     "sender_name": "BrightPath Admissions",
     "sender_email": "admissions@brightpath-academy.example",
     "status": "active"
-  }
+  },
+  "products": [
+    {
+      "name": "Data Analytics Professional Course",
+      "kind": "service",
+      "description": "16-week instructor-led course with projects and mentoring.",
+      "prices": [
+        {
+          "label": "Full course fee",
+          "amount": "45000.00",
+          "currency": "INR",
+          "unit": "per learner",
+          "valid_from": "2026-01-01"
+        }
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "Includes weekly one-to-one mentoring sessions",
+      "kind": "approved",
+      "status": "active",
+      "evidence": "Course syllabus 2026 (fictional demo source)",
+      "valid_from": "2026-01-01"
+    },
+    {
+      "text": "Guaranteed job placement",
+      "kind": "prohibited",
+      "status": "active",
+      "valid_from": "2026-01-01"
+    }
+  ],
+  "agents": [
+    {
+      "name": "Riya — Qualification",
+      "role": "qualification",
+      "objective": "Check whether an enquiry fits the course: background, goals, timing and budget.",
+      "tone": "warm",
+      "status": "active",
+      "grants": [
+        "knowledge.search",
+        "lead.read"
+      ]
+    },
+    {
+      "name": "Dev — Follow-up",
+      "role": "follow_up",
+      "objective": "Follow up with interested learners after a counselling call and log notes.",
+      "tone": "encouraging",
+      "status": "active",
+      "grants": [
+        "knowledge.search",
+        "crm.note.create"
+      ]
+    }
+  ]
 }

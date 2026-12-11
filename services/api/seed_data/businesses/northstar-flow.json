@@ -1,5 +1,7 @@
 {
-  "tenant": { "name": "Northstar Flow" },
+  "tenant": {
+    "name": "Northstar Flow"
+  },
   "business": {
     "display_name": "Northstar Flow",
     "legal_name": "Northstar Flow Technologies Pvt Ltd (fictional)",
@@ -13,5 +15,68 @@
     "sender_name": "Northstar Flow Sales",
     "sender_email": "sales@northstar-flow.example",
     "status": "active"
-  }
+  },
+  "products": [
+    {
+      "name": "Northstar Flow Platform",
+      "kind": "product",
+      "description": "Workflow automation: approvals, dashboards and integrations.",
+      "prices": [
+        {
+          "label": "Standard (2025, expired)",
+          "amount": "1199.00",
+          "currency": "INR",
+          "unit": "per user / month",
+          "valid_from": "2025-01-01",
+          "valid_to": "2025-12-31"
+        },
+        {
+          "label": "Standard",
+          "amount": "1499.00",
+          "currency": "INR",
+          "unit": "per user / month",
+          "valid_from": "2026-01-01"
+        }
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "text": "Replaces spreadsheet-based approvals with tracked workflows",
+      "kind": "approved",
+      "status": "active",
+      "evidence": "Product documentation: Approvals module (fictional demo source)",
+      "valid_from": "2026-01-01"
+    },
+    {
+      "text": "Guaranteed return on investment",
+      "kind": "prohibited",
+      "status": "active",
+      "valid_from": "2026-01-01"
+    }
+  ],
+  "agents": [
+    {
+      "name": "Nia — Research",
+      "role": "research",
+      "objective": "Research operations leaders at target companies and summarise evidence with citations.",
+      "tone": "precise",
+      "status": "active",
+      "grants": [
+        "knowledge.search",
+        "lead.read"
+      ]
+    },
+    {
+      "name": "Owen — Outreach",
+      "role": "outreach",
+      "objective": "Draft first-touch emails that invite operations leaders to a product demo.",
+      "tone": "friendly, concise",
+      "status": "active",
+      "grants": [
+        "knowledge.search",
+        "email.send"
+      ]
+    }
+  ]
 }

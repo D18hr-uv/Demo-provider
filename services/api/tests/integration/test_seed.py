@@ -57,3 +57,87 @@ def test_seeded_user_can_sign_in(api) -> None:  # type: ignore[no-untyped-def]
     r = c.post("/api/v1/auth/login", json={"email": SEED_EMAIL, "password": SEED_PASSWORD})
     assert r.status_code == 200
     assert len(c.get("/api/v1/me").json()["data"]["memberships"]) == 2
+
+
+def _table_count(engine: Engine, table: str) -> int:
+    with engine.connect() as conn:
+        return conn.execute(text(f"SELECT count(*) FROM {table}")).scalar_one()
+
+
+def test_seed_adds_catalog_and_agents_idempotently(clean_db: Engine) -> None:
+    for _ in range(2):
+        with Session(clean_db) as db, db.begin():
+            seed_demo(db)
+    assert {
+        t: _table_count(clean_db, t)
+        for t in ("products_services", "price_facts", "claims", "agents")
+    } == {
+        "products_services": 2,
+        "price_facts": 3,
+        "claims": 4,
+        "agents": 4,
+    }
+    with clean_db.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT t.name AS tenant, a.name, a.role, a.status, "
+                "array_agg(g.tool_name ORDER BY g.tool_name) AS tools "
+                "FROM agents a JOIN tenants t ON t.id = a.tenant_id "
+                "LEFT JOIN agent_tool_grants g ON g.agent_id = a.id "
+                "GROUP BY t.name, a.name, a.role, a.status ORDER BY t.name, a.name"
+            )
+        ).all()
+    assert [(r.tenant, r.name, r.role, r.status, r.tools) for r in rows] == [
+        (
+            "BrightPath Academy",
+            "Dev — Follow-up",
+            "follow_up",
+            "active",
+            ["crm.note.create", "knowledge.search"],
+        ),
+        (
+            "BrightPath Academy",
+            "Riya — Qualification",
+            "qualification",
+            "active",
+            ["knowledge.search", "lead.read"],
+        ),
+        (
+            "Northstar Flow",
+            "Nia — Research",
+            "research",
+            "active",
+            ["knowledge.search", "lead.read"],
+        ),
+        (
+            "Northstar Flow",
+            "Owen — Outreach",
+            "outreach",
+            "active",
+            ["email.send", "knowledge.search"],
+        ),
+    ]
+
+
+def test_seeded_facts_use_current_not_expired_price(api) -> None:  # type: ignore[no-untyped-def]
+    from app.seeds.demo import SEED_PASSWORD
+
+    c = api()
+    with Session(c.app.state.engine) as db, db.begin():
+        seed_demo(db)
+    c.post("/api/v1/auth/login", json={"email": SEED_EMAIL, "password": SEED_PASSWORD})
+    tenant = next(
+        m
+        for m in c.get("/api/v1/me").json()["data"]["memberships"]
+        if m["tenant_name"] == "Northstar Flow"
+    )
+    h = {"X-Tenant-ID": tenant["tenant_id"]}
+    (biz,) = c.get("/api/v1/businesses", headers=h).json()["data"]
+    facts = c.get(f"/api/v1/businesses/{biz['id']}/facts", headers=h).json()["data"]
+    (product,) = facts["products"]
+    assert product["pricing_status"] == "CURRENT"
+    assert (product["current_price"]["amount"], product["current_price"]["currency"]) == (
+        "1499.00",
+        "INR",
+    )
+    assert [x["text"] for x in facts["prohibited_claims"]] == ["Guaranteed return on investment"]
