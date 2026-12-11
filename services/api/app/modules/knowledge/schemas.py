@@ -48,3 +48,18 @@ class SourceOut(BaseModel):
     chunk_count: int
     created_at: datetime
     job: JobOut | None
+
+
+class SearchIn(BaseModel):
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    business_id: uuid.UUID | None = None
+    agent_id: uuid.UUID | None = None
+
+
+class ChunkOut(BaseModel):
+    model_config = {"from_attributes": True}
+    chunk_no: int
+    page: int | None
+    text: str
+    suspicious: bool
+    source_version: int

@@ -6,7 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, Up
 from app.core.envelope import ok
 from app.modules.identity.dependencies import DbDep
 from app.modules.knowledge import service
-from app.modules.knowledge.schemas import SourceForm
+from app.modules.knowledge.schemas import SearchIn, SourceForm
 from app.modules.tenants.dependencies import TenantContext, require_permission
 
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
@@ -54,3 +54,26 @@ def list_sources(ctx: Reader, db: DbDep) -> dict[str, Any]:
 @router.get("/sources/{source_id}")
 def get_source(source_id: uuid.UUID, ctx: Reader, db: DbDep) -> dict[str, Any]:
     return ok(service.get_source(db, ctx.tenant_id, source_id).model_dump(mode="json"))
+
+
+@router.post("/sources/{source_id}/approve")
+def approve_source(source_id: uuid.UUID, ctx: Manager, db: DbDep) -> dict[str, Any]:
+    out = service.approve_source(db, ctx.tenant_id, source_id, ctx.user_id)
+    return ok(out.model_dump(mode="json"))
+
+
+@router.get("/sources/{source_id}/chunks")
+def list_chunks(source_id: uuid.UUID, ctx: Reader, db: DbDep) -> dict[str, Any]:
+    return ok(
+        [c.model_dump(mode="json") for c in service.list_chunks(db, ctx.tenant_id, source_id)]
+    )
+
+
+@router.get("/jobs/{job_id}")
+def get_job(job_id: uuid.UUID, ctx: Reader, db: DbDep) -> dict[str, Any]:
+    return ok(service.get_job(db, ctx.tenant_id, job_id).model_dump(mode="json"))
+
+
+@router.post("/search")
+def search(body: SearchIn, ctx: Reader, db: DbDep) -> dict[str, Any]:
+    return ok(service.search(db, ctx.tenant_id, ctx.user_id, body).model_dump(mode="json"))

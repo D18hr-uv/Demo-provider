@@ -1,14 +1,17 @@
 """Knowledge source use cases (FR-KNOW-001/009)."""
 
 import uuid
+from datetime import UTC, datetime
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, not_found
 from app.modules.businesses import repository as business_repository
-from app.modules.knowledge import repository
-from app.modules.knowledge.models import KnowledgeJob, KnowledgeSource
-from app.modules.knowledge.schemas import JobOut, SourceForm, SourceOut
+from app.modules.knowledge import repository, retrieval
+from app.modules.knowledge.models import KnowledgeChunk, KnowledgeJob, KnowledgeSource
+from app.modules.knowledge.retrieval import SearchResult
+from app.modules.knowledge.schemas import ChunkOut, JobOut, SearchIn, SourceForm, SourceOut
 from app.modules.knowledge.storage import ObjectStore
 from app.modules.knowledge.validation import (
     SCAN_MODE,
@@ -132,3 +135,82 @@ def get_source(db: Session, tenant_id: uuid.UUID, source_id: uuid.UUID) -> Sourc
 
 def list_sources(db: Session, tenant_id: uuid.UUID) -> list[SourceOut]:
     return [to_out(db, s) for s in repository.list_sources(db, tenant_id)]
+
+
+def approve_source(
+    db: Session, tenant_id: uuid.UUID, source_id: uuid.UUID, user_id: uuid.UUID
+) -> SourceOut:
+    source = require_source(db, tenant_id, source_id, for_update=True)
+    if source.status == "deleted":
+        raise AppError("SOURCE_DELETED", "This source has been deleted.", 409)
+    if source.status not in {"ready", "active"}:
+        raise AppError(
+            "SOURCE_NOT_READY", "Only a successfully processed source can be approved.", 409
+        )
+    source.approved_version = source.version
+    source.approved_at = datetime.now(UTC)
+    source.approved_by_user_id = user_id
+    source.status = "active"
+    db.flush()
+    return to_out(db, source)
+
+
+def list_chunks(db: Session, tenant_id: uuid.UUID, source_id: uuid.UUID) -> list[ChunkOut]:
+    source = require_source(db, tenant_id, source_id)
+    rows = db.scalars(
+        select(KnowledgeChunk)
+        .where(KnowledgeChunk.tenant_id == tenant_id, KnowledgeChunk.source_id == source.id)
+        .order_by(KnowledgeChunk.source_version.desc(), KnowledgeChunk.chunk_no)
+        .limit(200)
+    )
+    return [ChunkOut.model_validate(c) for c in rows]
+
+
+def get_job(db: Session, tenant_id: uuid.UUID, job_id: uuid.UUID) -> JobOut:
+    job = repository.get_job(db, tenant_id, job_id)
+    if job is None:
+        raise not_found()
+    return JobOut.model_validate(job)
+
+
+def search(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data: SearchIn) -> SearchResult:
+    """Human or agent-scoped search. Agent use is policy-gated and recorded (FR-GOV-001)."""
+    from app.modules.agents.service import require_agent
+    from app.modules.governance.schemas import EvaluateIn
+    from app.modules.governance.service import evaluate_action
+
+    business_ids: list[uuid.UUID] | None = None
+    source_ids: list[uuid.UUID] | None = None
+    if data.business_id is not None:
+        if business_repository.get_for_tenant(db, tenant_id, data.business_id) is None:
+            raise not_found()
+        business_ids = [data.business_id]
+    if data.agent_id is not None:
+        agent = require_agent(db, tenant_id, data.agent_id)
+        decision = evaluate_action(
+            db, tenant_id, user_id, EvaluateIn(agent_id=agent.id, tool_name="knowledge.search")
+        )
+        if decision.outcome != "ALLOW":
+            db.commit()  # the denial is part of the audit trail; keep it although we refuse
+            raise AppError(
+                "POLICY_DENIED",
+                "This agent is not allowed to search knowledge.",
+                403,
+                [{"code": c, "field": "agent_id", "message": c} for c in decision.reason_codes],
+            )
+        if agent.business_id is not None:
+            business_ids = [agent.business_id]
+        if agent.knowledge_scope:
+            source_ids = [uuid.UUID(str(s)) for s in agent.knowledge_scope]
+    if business_ids is None:
+        business_ids_for_facts = [b.id for b in business_repository.list_for_tenant(db, tenant_id)]
+    else:
+        business_ids_for_facts = business_ids
+    return retrieval.search(
+        db,
+        tenant_id,
+        data.query,
+        business_ids=business_ids,
+        source_ids=source_ids,
+        fact_business_ids=business_ids_for_facts,
+    )
