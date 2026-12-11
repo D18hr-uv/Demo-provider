@@ -1,0 +1,17 @@
+{
+  "tenant": { "name": "BrightPath Academy" },
+  "business": {
+    "display_name": "BrightPath Academy",
+    "legal_name": "BrightPath Learning LLP (fictional)",
+    "industry": "Education",
+    "country": "IN",
+    "timezone": "Asia/Kolkata",
+    "language": "en",
+    "website": "https://brightpath-academy.example",
+    "description": "FICTIONAL demo institute. Online professional courses in data analytics and product management with weekend live classes.",
+    "sales_objective": "Enrol working professionals into the next course cohort via counselling sessions.",
+    "sender_name": "BrightPath Admissions",
+    "sender_email": "admissions@brightpath-academy.example",
+    "status": "active"
+  }
+}

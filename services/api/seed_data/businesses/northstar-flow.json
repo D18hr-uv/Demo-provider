@@ -1,0 +1,17 @@
+{
+  "tenant": { "name": "Northstar Flow" },
+  "business": {
+    "display_name": "Northstar Flow",
+    "legal_name": "Northstar Flow Technologies Pvt Ltd (fictional)",
+    "industry": "Software (SaaS)",
+    "country": "IN",
+    "timezone": "Asia/Kolkata",
+    "language": "en",
+    "website": "https://northstar-flow.example",
+    "description": "FICTIONAL demo company. Workflow automation software that helps operations teams replace spreadsheets with approvals, dashboards and integrations.",
+    "sales_objective": "Book product demos with operations leaders at 50–500 person companies.",
+    "sender_name": "Northstar Flow Sales",
+    "sender_email": "sales@northstar-flow.example",
+    "status": "active"
+  }
+}
