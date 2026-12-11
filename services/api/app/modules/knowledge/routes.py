@@ -1,0 +1,56 @@
+import uuid
+from typing import Annotated, Any
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, UploadFile
+
+from app.core.envelope import ok
+from app.modules.identity.dependencies import DbDep
+from app.modules.knowledge import service
+from app.modules.knowledge.schemas import SourceForm
+from app.modules.tenants.dependencies import TenantContext, require_permission
+
+router = APIRouter(prefix="/knowledge", tags=["knowledge"])
+Reader = Annotated[TenantContext, Depends(require_permission("knowledge.read"))]
+Manager = Annotated[TenantContext, Depends(require_permission("knowledge.manage"))]
+
+
+def schedule(request: Request, tasks: BackgroundTasks, job_id: uuid.UUID) -> None:
+    """Run the job after the response (the request transaction has committed by then)."""
+    runner = getattr(request.app.state, "run_knowledge_job", None)
+    if runner is not None:
+        tasks.add_task(runner, job_id)
+
+
+@router.post("/sources", status_code=202)
+async def upload_source(
+    request: Request,
+    tasks: BackgroundTasks,
+    ctx: Manager,
+    db: DbDep,
+    file: Annotated[UploadFile, File()],
+    form: Annotated[SourceForm, Form()],
+) -> dict[str, Any]:
+    settings = request.app.state.settings
+    data = await file.read(settings.knowledge_max_bytes + 1)
+    out, job_id = service.create_source(
+        db,
+        request.app.state.object_store,
+        ctx.tenant_id,
+        ctx.user_id,
+        form,
+        file.filename or "",
+        data,
+        settings.knowledge_max_bytes,
+    )
+    schedule(request, tasks, job_id)
+    return ok(out.model_dump(mode="json"))
+
+
+@router.get("/sources")
+def list_sources(ctx: Reader, db: DbDep) -> dict[str, Any]:
+    return ok([s.model_dump(mode="json") for s in service.list_sources(db, ctx.tenant_id)])
+
+
+@router.get("/sources/{source_id}")
+def get_source(source_id: uuid.UUID, ctx: Reader, db: DbDep) -> dict[str, Any]:
+    return ok(service.get_source(db, ctx.tenant_id, source_id).model_dump(mode="json"))

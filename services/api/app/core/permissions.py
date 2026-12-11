@@ -14,6 +14,8 @@ PERMISSION_ROLES: dict[str, frozenset[str]] = {
     "agent.manage": MANAGERS,
     "governance.evaluate": frozenset({"owner", "admin", "sales_manager"}),
     "governance.read": ALL_ROLES,
+    "knowledge.read": ALL_ROLES,
+    "knowledge.manage": MANAGERS,
 }
 
 

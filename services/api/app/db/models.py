@@ -5,6 +5,7 @@ from app.modules.businesses.models import BusinessProfile
 from app.modules.catalog.models import Claim, PriceFact, ProductService
 from app.modules.governance.models import PolicyDecision
 from app.modules.identity.models import User, UserSession
+from app.modules.knowledge.models import KnowledgeChunk, KnowledgeJob, KnowledgeSource
 from app.modules.tenants.models import Membership, Tenant, Workspace
 
 __all__ = [
@@ -13,6 +14,9 @@ __all__ = [
     "AgentVersion",
     "BusinessProfile",
     "Claim",
+    "KnowledgeChunk",
+    "KnowledgeJob",
+    "KnowledgeSource",
     "PolicyDecision",
     "PriceFact",
     "ProductService",

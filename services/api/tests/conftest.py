@@ -17,6 +17,9 @@ TEST_DB_URL = os.environ.get(
 
 # Every application table except system_metadata, children first.
 APP_TABLES = [
+    "knowledge_chunks",
+    "knowledge_jobs",
+    "knowledge_sources",
     "policy_decisions",
     "agent_tool_grants",
     "agent_versions",
@@ -64,13 +67,16 @@ def clean_db(db_engine: Engine) -> Iterator[Engine]:
 
 
 @pytest.fixture
-def api(test_settings: Settings, clean_db: Engine):  # type: ignore[no-untyped-def]
-    """TestClient factory on a clean database. Each call returns a client with its own cookies."""
+def api(test_settings: Settings, clean_db: Engine, tmp_path: Path):  # type: ignore[no-untyped-def]
+    """TestClient factory on a clean database. Each call returns a client with its own cookies.
+
+    Each test gets its own object-storage directory under tmp_path.
+    """
     from fastapi.testclient import TestClient
 
     from app.main import create_app
 
-    app = create_app(test_settings)
+    app = create_app(test_settings.model_copy(update={"storage_dir": tmp_path / "storage"}))
 
     def make() -> TestClient:
         return TestClient(app, raise_server_exceptions=False)
@@ -99,3 +105,13 @@ def add_member(engine: Engine, tenant_id: str, user_id: str, role: str) -> None:
             text("INSERT INTO memberships (tenant_id, user_id, role) VALUES (:t, :u, :r)"),
             {"t": tenant_id, "u": user_id, "r": role},
         )
+
+
+def upload(client, headers, content: bytes, filename: str = "doc.txt", **fields):  # type: ignore[no-untyped-def]
+    data = {"title": "Doc", "rights_basis": "owned", **fields}
+    return client.post(
+        "/api/v1/knowledge/sources",
+        headers=headers,
+        files={"file": (filename, content, "application/octet-stream")},
+        data=data,
+    )

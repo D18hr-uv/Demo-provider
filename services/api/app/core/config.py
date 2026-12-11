@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     database_url: str
     log_level: str = "INFO"
     cors_origins: list[str] = ["http://localhost:3000"]
+    storage_dir: Path = REPO_ROOT / "storage"
+    knowledge_max_bytes: int = 10 * 1024 * 1024
 
     @field_validator("database_url")
     @classmethod
