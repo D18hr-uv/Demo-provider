@@ -5,7 +5,7 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from app.core.errors import not_found
+from app.core.errors import AppError, not_found
 from app.modules.businesses import repository as business_repository
 from app.modules.catalog import repository
 from app.modules.catalog.models import Claim, PriceFact, ProductService
@@ -112,6 +112,19 @@ def update_claim(
     claim = repository.get_claim(db, tenant_id, claim_id)
     if claim is None:
         raise not_found()
+    if data.valid_to is not None and data.valid_to < claim.valid_from:
+        raise AppError(
+            "VALIDATION_ERROR",
+            "The request is invalid.",
+            422,
+            [
+                {
+                    "code": "VALUE_ERROR",
+                    "field": "valid_to",
+                    "message": f"valid_to must be on or after valid_from ({claim.valid_from}).",
+                }
+            ],
+        )
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(claim, field, value)
     db.flush()

@@ -6,8 +6,13 @@ from sqlalchemy.orm import Session
 from app.modules.agents.models import Agent, AgentVersion
 
 
-def get_agent(db: Session, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> Agent | None:
-    return db.scalar(select(Agent).where(Agent.tenant_id == tenant_id, Agent.id == agent_id))
+def get_agent(
+    db: Session, tenant_id: uuid.UUID, agent_id: uuid.UUID, *, for_update: bool = False
+) -> Agent | None:
+    query = select(Agent).where(Agent.tenant_id == tenant_id, Agent.id == agent_id)
+    if for_update:
+        query = query.with_for_update()  # serialise writers so version numbers never collide
+    return db.scalar(query)
 
 
 def list_agents(db: Session, tenant_id: uuid.UUID) -> list[Agent]:

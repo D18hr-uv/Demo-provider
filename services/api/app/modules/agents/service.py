@@ -87,8 +87,10 @@ def to_out(db: Session, agent: Agent) -> AgentOut:
     )
 
 
-def require_agent(db: Session, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> Agent:
-    agent = repository.get_agent(db, tenant_id, agent_id)
+def require_agent(
+    db: Session, tenant_id: uuid.UUID, agent_id: uuid.UUID, *, for_update: bool = False
+) -> Agent:
+    agent = repository.get_agent(db, tenant_id, agent_id, for_update=for_update)
     if agent is None:
         raise not_found()
     return agent
@@ -127,7 +129,7 @@ def create_agent(
 def update_agent(
     db: Session, tenant_id: uuid.UUID, agent_id: uuid.UUID, user_id: uuid.UUID, data: AgentUpdate
 ) -> AgentOut:
-    agent = require_agent(db, tenant_id, agent_id)
+    agent = require_agent(db, tenant_id, agent_id, for_update=True)
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(agent, field, value)
     bump_version(db, agent, user_id)
@@ -150,7 +152,7 @@ def list_versions(db: Session, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> lis
 def replace_grants(
     db: Session, tenant_id: uuid.UUID, agent_id: uuid.UUID, user_id: uuid.UUID, data: GrantsReplace
 ) -> AgentOut:
-    agent = require_agent(db, tenant_id, agent_id)
+    agent = require_agent(db, tenant_id, agent_id, for_update=True)
     grants.replace_grants(db, agent, data.grants, user_id)
     bump_version(db, agent, user_id)
     return to_out(db, agent)

@@ -22,6 +22,9 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 Objective = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 Disclosure = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+NonEmptyDisclosure = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
+]
 Language = Annotated[str, StringConstraints(pattern=r"^[a-z]{2,3}(-[A-Z]{2})?$")]
 Scope = list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]]
 
@@ -33,14 +36,21 @@ class AgentCreate(BaseModel):
     business_id: uuid.UUID | None = None
     language: Language = "en"
     tone: Short | None = None
-    disclosure: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None = (
-        None
-    )
+    disclosure: Disclosure | None = None
     autonomy_preset: Preset = "assistant"
     knowledge_scope: Scope = Field(default_factory=list)
 
 
-REQUIRED_ON_UPDATE = ("name", "role", "objective", "language", "autonomy_preset", "status")
+REQUIRED_ON_UPDATE = (
+    "name",
+    "role",
+    "objective",
+    "language",
+    "disclosure",
+    "autonomy_preset",
+    "knowledge_scope",
+    "status",
+)
 
 
 class AgentUpdate(BaseModel):
@@ -49,9 +59,7 @@ class AgentUpdate(BaseModel):
     objective: Objective | None = None
     language: Language | None = None
     tone: Short | None = None
-    disclosure: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None = (
-        None
-    )
+    disclosure: NonEmptyDisclosure | None = None
     autonomy_preset: Preset | None = None
     knowledge_scope: Scope | None = None
     status: Status | None = None

@@ -80,7 +80,23 @@ async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
     return error_response(500, "INTERNAL_ERROR", "An unexpected error occurred.")
 
 
+async def _db_rejected(_: Request, exc: Exception) -> JSONResponse:
+    """The database refused the write: a client error, never a 500 (constraints are a backstop)."""
+    from sqlalchemy.exc import IntegrityError
+
+    _log.warning("request.db_rejected", exc_type=type(exc).__name__)
+    if isinstance(exc, IntegrityError):
+        return error_response(409, "CONFLICT", "The change conflicts with existing data.")
+    return error_response(
+        422, "VALIDATION_ERROR", "The request contains a value that cannot be stored."
+    )
+
+
 def register_error_handlers(app: FastAPI) -> None:
+    from sqlalchemy.exc import DataError, IntegrityError
+
+    app.add_exception_handler(IntegrityError, _db_rejected)
+    app.add_exception_handler(DataError, _db_rejected)
     app.add_exception_handler(AppError, _app_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(StarletteHTTPException, _http_error)

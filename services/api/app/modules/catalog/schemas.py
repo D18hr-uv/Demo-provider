@@ -93,10 +93,20 @@ class ClaimCreate(BaseModel):
         return value
 
 
+NonEmpty2k = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
 class ClaimUpdate(BaseModel):
     status: Literal["draft", "active", "retired"] | None = None
-    evidence: Text2k | None = None
+    evidence: NonEmpty2k | None = None
     valid_to: date | None = None
+
+    @field_validator("status", "evidence", mode="before")
+    @classmethod
+    def _not_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("This field cannot be cleared.")
+        return value
 
 
 class ClaimOut(BaseModel):
