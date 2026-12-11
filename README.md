@@ -11,7 +11,8 @@ Build design: `docs/superpowers/specs/2026-12-11-stage-a-prototype-design.md`.
 | Sprint | Scope | State |
 |--------|-------|-------|
 | P0 | Foundation: repo, web, API, DB, health/readiness, logs | done |
-| P1–P11 | Tenants → … → investor readiness | planned |
+| P1 | Prototype sign-in, tenants/workspaces, business profiles, demo seed | done |
+| P2–P11 | Products & agents → … → investor readiness | planned |
 
 ## Capability modes
 
@@ -29,7 +30,10 @@ A capability is not "live" because a UI exists.
 make setup      # idempotent: installs deps, starts Postgres + Mailpit, creates DBs, migrates
 make dev-api    # terminal 1 → http://localhost:8000  (docs: /docs)
 make dev-web    # terminal 2 → http://localhost:3000  (WEB_PORT=3001 make dev-web if 3000 is taken)
+make seed       # demo data: sign in as founder@example.test / local-demo-password (LOCAL ONLY)
 ```
+
+Sign-in is **prototype-only** (local email + password). Production identity (OIDC/MFA) is a Stage B item.
 
 | Service | URL |
 |---------|-----|
@@ -40,7 +44,7 @@ make dev-web    # terminal 2 → http://localhost:3000  (WEB_PORT=3001 make dev-
 
 ## Commands
 
-`make test` · `make lint` · `make format` · `make migrate` · `make reset` (destroys local dev data) ·
+`make test` · `make e2e` (browser tests) · `make lint` · `make format` · `make migrate` · `make reset` / `make reset-demo` (destroy local dev data; refuse unless APP_ENV=local and DB=aisw_dev) · `make seed` ·
 `make teardown` (stops services, keeps data) · `make check-secrets` · `make help`
 
 ## Docker
