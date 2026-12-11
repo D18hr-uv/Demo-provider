@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.modules.agents.routes import router as agents_router
 from app.modules.businesses.routes import router as businesses_router
 from app.modules.catalog.routes import router as catalog_router
+from app.modules.crm.routes import router as crm_router
 from app.modules.governance.routes import router as governance_router
 from app.modules.identity.routes import router as identity_router
 from app.modules.knowledge.routes import router as knowledge_router
@@ -20,3 +21,4 @@ api_router.include_router(agents_router)
 api_router.include_router(tools_router)
 api_router.include_router(governance_router)
 api_router.include_router(knowledge_router)
+api_router.include_router(crm_router)
