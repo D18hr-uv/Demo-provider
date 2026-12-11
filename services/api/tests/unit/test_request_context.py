@@ -109,3 +109,34 @@ def test_unknown_route_404_envelope(client: TestClient) -> None:
     r = client.get("/_t/nope")
     assert r.status_code == 404
     assert r.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_unhandled_exception_keeps_inbound_request_id(client: TestClient) -> None:
+    inbound = str(uuid.uuid4())
+    r = client.get("/_t/boom", headers={"X-Request-ID": inbound})
+    assert r.status_code == 500
+    assert r.headers["X-Request-ID"] == inbound
+    assert r.json()["meta"]["request_id"] == inbound
+
+
+def test_unhandled_exception_has_cors_headers(client: TestClient) -> None:
+    r = client.get("/_t/boom", headers={"Origin": "http://localhost:3000"})
+    assert r.status_code == 500
+    assert r.headers.get("access-control-allow-origin") == "http://localhost:3000"
+
+
+def test_unhandled_exception_is_logged_with_request_id(
+    client: TestClient, capfd: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    inbound = str(uuid.uuid4())
+    capfd.readouterr()
+    client.get("/_t/boom", headers={"X-Request-ID": inbound})
+    lines = [
+        json.loads(line) for line in capfd.readouterr().out.splitlines() if line.startswith("{")
+    ]
+    events = {e["event"]: e for e in lines}
+    assert events["request.unhandled_exception"]["request_id"] == inbound
+    assert events["request.completed"]["request_id"] == inbound
+    assert events["request.completed"]["status"] == 500

@@ -36,6 +36,12 @@ for DB in aisw_dev aisw_test; do
     echo "created database $DB"
   fi
   # pgvector is needed from Sprint P3; enable it now as superuser (role aisw is not superuser).
-  "$PG_BIN/psql" -h "$PGHOST" -p "$PGPORT" -d "$DB" -v ON_ERROR_STOP=1 -qc "CREATE EXTENSION IF NOT EXISTS vector" 2>&1 | grep -v "already exists" || true
+  # VECTOR_EXT exists only so the failure path can be tested.
+  if ! out=$("$PG_BIN/psql" -h "$PGHOST" -p "$PGPORT" -d "$DB" -v ON_ERROR_STOP=1 -q \
+      -c "CREATE EXTENSION IF NOT EXISTS ${VECTOR_EXT:-vector}" 2>&1); then
+    echo "$out" >&2
+    echo "db-setup: failed to enable extension ${VECTOR_EXT:-vector} in $DB" >&2
+    exit 1
+  fi
 done
 echo "db-setup: ok"

@@ -54,7 +54,7 @@ format: ## Auto-format code
 	cd $(WEB_DIR) && npx prettier --write src
 
 reset: ## Drop and recreate the dev database, then migrate (DESTROYS local dev data)
-	$(PG_BIN)/psql -h localhost -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS aisw_dev WITH (FORCE)"
+	$(PG_BIN)/psql -h localhost -p $${PGPORT:-5432} -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS aisw_dev WITH (FORCE)"
 	scripts/db-setup.sh
 	$(MAKE) migrate
 

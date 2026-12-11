@@ -36,3 +36,21 @@ def test_create_app_title() -> None:
 
     app = create_app(Settings(app_env="test", database_url=LOCAL_URL, _env_file=None))
     assert app.title == "AI Sales Workforce API"
+
+
+def test_get_settings_exits_without_leaking_password(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from app.core import config
+
+    monkeypatch.setenv("DATABASE_URL", "mysql://user:SuperSecret123@db/x")
+    monkeypatch.setattr(
+        config.Settings, "model_config", {**config.Settings.model_config, "env_file": None}
+    )
+    config.get_settings.cache_clear()
+    with pytest.raises(SystemExit) as exc:
+        config.get_settings()
+    config.get_settings.cache_clear()
+    message = str(exc.value) + capsys.readouterr().err
+    assert "database_url" in message
+    assert "SuperSecret123" not in message

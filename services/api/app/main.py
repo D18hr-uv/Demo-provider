@@ -17,6 +17,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="AI Sales Workforce API", version="0.1.0")
     app.state.settings = settings
     app.state.engine = get_engine(settings)
+    # Order matters: RequestContext is added first so it runs INSIDE CORS; its 500 envelope
+    # therefore still gets CORS headers and carries the request's own correlation ID.
+    app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -25,7 +28,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
         expose_headers=["X-Request-ID"],
     )
-    app.add_middleware(RequestContextMiddleware)
     register_error_handlers(app)
     app.include_router(health_router)
     return app

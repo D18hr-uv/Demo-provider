@@ -58,4 +58,25 @@ describe("apiGet", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error.code).toBe("INVALID_RESPONSE");
   });
+
+  it("gives up after the timeout with TIMEOUT", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("aborted", "AbortError")),
+            );
+          }),
+      ),
+    );
+    const pending = apiGet("/ready", undefined, { timeoutMs: 5000 });
+    await vi.advanceTimersByTimeAsync(5000);
+    const r = await pending;
+    vi.useRealTimers();
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.code).toBe("TIMEOUT");
+  });
 });

@@ -14,16 +14,37 @@ type Envelope<T> = {
   meta?: { request_id?: string };
 };
 
-export async function apiGet<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
+export const DEFAULT_TIMEOUT_MS = 10_000;
+
+export async function apiGet<T>(
+  path: string,
+  init?: RequestInit,
+  { timeoutMs = DEFAULT_TIMEOUT_MS }: { timeoutMs?: number } = {},
+): Promise<ApiResult<T>> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, { ...init, method: "GET" });
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      method: "GET",
+      signal: controller.signal,
+    });
   } catch {
+    if (controller.signal.aborted) {
+      return {
+        ok: false,
+        error: { code: "TIMEOUT", message: "The API did not respond in time." },
+        requestId: null,
+      };
+    }
     return {
       ok: false,
       error: { code: "NETWORK_ERROR", message: "The API could not be reached." },
       requestId: null,
     };
+  } finally {
+    clearTimeout(timer);
   }
 
   let body: Envelope<T>;

@@ -53,17 +53,30 @@ class RequestContextMiddleware:
         structlog.contextvars.bind_contextvars(request_id=rid)
         started = time.perf_counter()
         status = 500
+        started_response = False
 
         async def send_wrapper(message: Message) -> None:
-            nonlocal status
+            nonlocal status, started_response
             if message["type"] == "http.response.start":
+                started_response = True
                 status = message["status"]
                 headers = MutableHeaders(scope=message)
                 headers[REQUEST_ID_HEADER] = rid
             await send(message)
 
         try:
-            await self.app(scope, receive, send_wrapper)
+            try:
+                await self.app(scope, receive, send_wrapper)
+            except Exception as exc:
+                _log.exception(
+                    "request.unhandled_exception", exc_type=type(exc).__name__, request_id=rid
+                )
+                if started_response:
+                    raise
+                from app.core.errors import error_response  # local import: avoids a cycle
+
+                response = error_response(500, "INTERNAL_ERROR", "An unexpected error occurred.")
+                await response(scope, receive, send_wrapper)
         finally:
             _log.info(
                 "request.completed",
