@@ -105,6 +105,8 @@ class LatestScoreOut(BaseModel):
     result: str
     effective_result: str
     rule_version: int
+    # Only computed on single-lead reads; None in lists.
+    evidence_changed: bool | None = None
     created_at: datetime
 
 

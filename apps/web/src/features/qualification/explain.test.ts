@@ -35,6 +35,7 @@ const base: Score = {
   engine_version: "score-engine/1",
   as_of: "2026-12-01",
   input_hash: "x",
+  evidence_changed: false,
   overrides: [],
   created_by: null,
   created_at: "2026-12-01T00:00:00Z",

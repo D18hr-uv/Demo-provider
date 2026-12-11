@@ -92,7 +92,8 @@ def test_missing_evidence_is_never_negative_proof() -> None:
         "timing",
         "commercial",
     }
-    assert r.missing_potential == Decimal("80")
+    # 80 criterion points + 5 x (1 - 15/95) data-confidence points still at stake
+    assert r.missing_potential == Decimal("84.21")
 
 
 def test_negative_evidence_can_disqualify() -> None:
@@ -199,3 +200,27 @@ def test_personal_identifiers_cannot_change_the_score() -> None:
     # The engine has no input for names, emails or phones; facts with such keys are ignored.
     extra = [*full_facts(), fact("full_name", "Someone"), fact("gender", "x")]
     assert score(extra, RULES, 1, AS_OF).score == base.score
+
+
+def test_no_evidence_is_never_not_qualified_even_with_strict_rules() -> None:
+    """Review C1: unearned data-confidence points are also still at stake."""
+    strict = RULES.model_copy(deep=True)
+    strict.qualify_threshold = 97
+    assert score([], strict, 1, AS_OF).result == "needs_research"
+    heavy = RULES.model_copy(deep=True)
+    w = heavy.weights
+    w.company_fit, w.need, w.role, w.timing, w.commercial, w.data_confidence = 30, 25, 15, 10, 0, 20
+    heavy.qualify_threshold = 85
+    r = score([], heavy, 1, AS_OF)
+    assert r.result == "needs_research"
+    assert r.missing_potential == Decimal("100")
+
+
+def test_undated_timing_signal_is_not_called_stale() -> None:
+    """Review M2 (re-graded): an unknown date is missing information, not a negative finding."""
+    r = score([fact("timing_signal", "Hiring soon", observed=None)], RULES, 1, AS_OF)
+    c = crit(r, "timing")
+    assert c.status == "missing"
+    assert "TIMING_STALE" not in r.reason_codes
+    assert "date" in c.explanation and "not counted against" in c.explanation
+    assert c.evidence  # the undated signal is still shown

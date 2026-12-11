@@ -117,7 +117,7 @@ def save_icp(db: Session, ctx: TenantContext, business_id: uuid.UUID, body: IcpS
 
 # --- scoring -------------------------------------------------------------------------------------
 
-RESULT_LABELS = {
+RESULT_LABELS: dict[str, str] = {
     "qualified": "Qualified",
     "needs_research": "Needs research",
     "not_qualified": "Not qualified",
@@ -199,7 +199,12 @@ def _overrides(
     return grouped
 
 
-def score_out(s: LeadScore, overrides: list[ScoreOverride], threshold: int | None) -> ScoreOut:
+def score_out(
+    s: LeadScore,
+    overrides: list[ScoreOverride],
+    threshold: int | None,
+    evidence_changed: bool = False,
+) -> ScoreOut:
     return ScoreOut(
         id=s.id,
         lead_id=s.lead_id,
@@ -219,12 +224,14 @@ def score_out(s: LeadScore, overrides: list[ScoreOverride], threshold: int | Non
         engine_version=s.engine_version,
         as_of=s.as_of,
         input_hash=s.input_hash,
+        evidence_changed=evidence_changed,
         overrides=[
             OverrideOut(
                 id=o.id,
                 from_result=o.from_result,
                 result=o.result,
                 reason=o.reason,
+                carried_from_score_id=o.carried_from_score_id,
                 created_by=o.created_by,
                 created_at=o.created_at,
             )
@@ -242,9 +249,25 @@ def _thresholds(db: Session, tenant_id: uuid.UUID, icp_ids: set[uuid.UUID]) -> d
     return {r.id: int(r.rules_json.get("qualify_threshold", 0)) for r in rows}
 
 
+def current_evidence_hash(db: Session, tenant_id: uuid.UUID, lead_id: uuid.UUID) -> str:
+    return engine.evidence_hash(_facts(db, tenant_id, lead_id), today())
+
+
+def evidence_changed(db: Session, tenant_id: uuid.UUID, s: LeadScore) -> bool:
+    """True when the usable evidence differs from what this score was computed from."""
+    if s.evidence_hash is None:
+        return False
+    return current_evidence_hash(db, tenant_id, s.lead_id) != s.evidence_hash
+
+
 def _out(db: Session, tenant_id: uuid.UUID, s: LeadScore) -> ScoreOut:
     threshold = _thresholds(db, tenant_id, {s.icp_profile_id}).get(s.icp_profile_id)
-    return score_out(s, _overrides(db, tenant_id, [s.id]).get(s.id, []), threshold)
+    return score_out(
+        s,
+        _overrides(db, tenant_id, [s.id]).get(s.id, []),
+        threshold,
+        evidence_changed(db, tenant_id, s),
+    )
 
 
 def qualify(db: Session, ctx: TenantContext, lead_id: uuid.UUID) -> tuple[ScoreOut, bool]:
@@ -281,13 +304,19 @@ def qualify(db: Session, ctx: TenantContext, lead_id: uuid.UUID) -> tuple[ScoreO
         missing_potential=result.missing_potential,
         as_of=result.as_of,
         input_hash=result.input_hash,
+        evidence_hash=result.evidence_hash,
         created_by=ctx.user_id,
     )
     db.add(row)
     db.flush()
+    previous_id = lead.latest_score_id
+    previous_effective = lead.qualification
     lead.latest_score_id = row.id
     lead.qualification = row.result
-    if row.result == "qualified" and lead.stage.code in ("new", "researched"):
+    carried = _carry_override(db, ctx, previous_id, previous_effective, row)
+    if carried is not None:
+        lead.qualification = carried.result
+    if lead.qualification == "qualified" and lead.stage.code in ("new", "researched"):
         crm.move_stage(db, ctx.tenant_id, lead, "qualified", ctx.user_id)
     crm.record_activity(
         db,
@@ -297,13 +326,52 @@ def qualify(db: Session, ctx: TenantContext, lead_id: uuid.UUID) -> tuple[ScoreO
         "lead.qualified",
         ctx.user_id,
         f"Scored {row.score}/{row.scale} — {RESULT_LABELS[row.result]} "
-        f"(ICP version {icp.version}, confidence {row.confidence})",
+        f"(ICP version {icp.version}, confidence {row.confidence})"
+        + (f"; override to {RESULT_LABELS[carried.result]} kept" if carried else ""),
         ref_id=row.id,
-        details={"score_id": str(row.id), "result": row.result, "score": row.score},
+        details={
+            "score_id": str(row.id),
+            "result": row.result,
+            "score": row.score,
+            "override_kept": carried.result if carried else None,
+        },
     )
     db.flush()
     db.refresh(row)
     return _out(db, ctx.tenant_id, row), True
+
+
+def _carry_override(
+    db: Session,
+    ctx: TenantContext,
+    previous_id: uuid.UUID | None,
+    previous_effective: str | None,
+    row: LeadScore,
+) -> ScoreOverride | None:
+    """Keep a person's override when the lead is re-scored, unless the new score agrees with it.
+
+    The carried override is a new append-only row that names the score it came from, so the
+    decision stays visible and auditable instead of silently disappearing.
+    """
+    if previous_id is None:
+        return None
+    latest = _overrides(db, ctx.tenant_id, [previous_id]).get(previous_id, [])
+    if not latest or latest[-1].result != previous_effective or row.result == latest[-1].result:
+        return None
+    source = latest[-1]
+    carried = ScoreOverride(
+        tenant_id=ctx.tenant_id,
+        score_id=row.id,
+        lead_id=row.lead_id,
+        from_result=row.result,
+        result=source.result,
+        reason=source.reason,
+        carried_from_score_id=previous_id,
+        created_by=source.created_by,
+    )
+    db.add(carried)
+    db.flush()
+    return carried
 
 
 def list_scores(db: Session, tenant_id: uuid.UUID, lead_id: uuid.UUID) -> list[ScoreOut]:
@@ -317,7 +385,11 @@ def list_scores(db: Session, tenant_id: uuid.UUID, lead_id: uuid.UUID) -> list[S
     )
     overrides = _overrides(db, tenant_id, [r.id for r in rows])
     thresholds = _thresholds(db, tenant_id, {r.icp_profile_id for r in rows})
-    return [score_out(r, overrides.get(r.id, []), thresholds.get(r.icp_profile_id)) for r in rows]
+    changed = evidence_changed(db, tenant_id, rows[0]) if rows else False
+    return [
+        score_out(r, overrides.get(r.id, []), thresholds.get(r.icp_profile_id), n == 0 and changed)
+        for n, r in enumerate(rows)
+    ]
 
 
 MIN_REASON = 10

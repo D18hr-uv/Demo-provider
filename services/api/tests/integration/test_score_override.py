@@ -56,7 +56,7 @@ def test_override_needs_a_real_reason(api, fixtures_dir) -> None:  # type: ignor
         r = _override(c, h, lead["id"], s["id"], reason=reason)
         assert r.status_code == 422, reason
         assert r.json()["error"]["code"] == "REASON_REQUIRED"
-    r = _override(c, h, lead["id"], s["id"], result="needs_research")
+    r = _override(c, h, lead["id"], s["id"], result="maybe")
     assert r.status_code == 422
 
 

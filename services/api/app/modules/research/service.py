@@ -79,7 +79,10 @@ def _apply(
                 status="unverified",
             )
             db.add(item)
-        elif item.value_json != d.value or item.status == "withdrawn":
+        elif item.status != "rejected" and (
+            item.value_json != d.value or item.status == "withdrawn"
+        ):
+            # A person's rejection is never undone by a refresh, even if the value changes.
             item.status = "unverified"
             item.reviewed_by = None
             item.reviewed_at = None
@@ -223,7 +226,8 @@ def get_research(db: Session, tenant_id: uuid.UUID, lead_id: uuid.UUID) -> Resea
 def review_item(
     db: Session, ctx: TenantContext, lead_id: uuid.UUID, item_id: uuid.UUID, status: str
 ) -> ResearchItemOut:
-    crm.require_lead(db, ctx.tenant_id, lead_id)
+    # Lock the lead so a review cannot interleave with a research run or a scoring.
+    crm.require_lead(db, ctx.tenant_id, lead_id, for_update=True)
     item = db.scalar(
         select(ResearchItem)
         .where(

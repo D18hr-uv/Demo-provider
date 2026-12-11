@@ -21,6 +21,7 @@ class OverrideOut(BaseModel):
     from_result: str
     result: str
     reason: str
+    carried_from_score_id: uuid.UUID | None
     created_by: uuid.UUID | None
     created_at: datetime
 
@@ -44,6 +45,7 @@ class ScoreOut(BaseModel):
     engine_version: str
     as_of: date
     input_hash: str
+    evidence_changed: bool
     overrides: list[OverrideOut]
     created_by: uuid.UUID | None
     created_at: datetime
@@ -52,5 +54,5 @@ class ScoreOut(BaseModel):
 class OverrideIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    result: Literal["qualified", "not_qualified", "excluded"]
+    result: Literal["qualified", "needs_research", "not_qualified", "excluded"]
     reason: str = Field(max_length=1000)

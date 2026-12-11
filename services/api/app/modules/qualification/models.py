@@ -108,6 +108,7 @@ class LeadScore(IdMixin, Base):
     missing_potential: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
     as_of: Mapped[date] = mapped_column(Date, nullable=False)
     input_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_hash: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )
@@ -129,7 +130,8 @@ class ScoreOverride(IdMixin, Base):
         ),
         Index("ix_score_overrides_score", "tenant_id", "score_id", "created_at"),
         CheckConstraint(
-            "result IN ('qualified', 'not_qualified', 'excluded')", name="result_valid"
+            "result IN ('qualified', 'needs_research', 'not_qualified', 'excluded')",
+            name="result_valid",
         ),
     )
 
@@ -141,6 +143,8 @@ class ScoreOverride(IdMixin, Base):
     from_result: Mapped[str] = mapped_column(Text, nullable=False)
     result: Mapped[str] = mapped_column(Text, nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
+    # Set when a person's override on an earlier score is kept for a newer score.
+    carried_from_score_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

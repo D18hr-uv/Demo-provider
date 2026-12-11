@@ -34,7 +34,7 @@ function OverrideForm({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const choices = (["qualified", "not_qualified", "excluded"] as const).filter(
+  const choices = (["qualified", "needs_research", "not_qualified", "excluded"] as const).filter(
     (r) => r !== score.effective_result,
   );
 
@@ -173,8 +173,15 @@ export function QualificationPanel({
           </p>
           {override && (
             <p className={ui.muted} data-testid="score-override">
-              Overridden from {resultLabel(override.from_result)} to {resultLabel(override.result)}:
-              “{override.reason}”
+              {override.carried_from_score_id
+                ? `Override kept from an earlier score: ${resultLabel(override.result)} (computed result is now ${resultLabel(s.result)})`
+                : `Overridden from ${resultLabel(override.from_result)} to ${resultLabel(override.result)}`}
+              : “{override.reason}”
+            </p>
+          )}
+          {s.evidence_changed && (
+            <p className={ui.alert} role="status" data-testid="score-stale">
+              Evidence has changed since this score was calculated. Re-score to update it.
             </p>
           )}
           {missing && (

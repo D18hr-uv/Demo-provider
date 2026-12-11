@@ -234,11 +234,15 @@ def contact_out(c: Contact) -> ContactOut:
     )
 
 
-def _scores(db: Session, leads: Sequence[Lead]) -> dict[uuid.UUID, LeadScore]:
+def _scores(
+    db: Session, leads: Sequence[Lead], tenant_id: uuid.UUID | None = None
+) -> dict[uuid.UUID, LeadScore]:
     ids = [lead.latest_score_id for lead in leads if lead.latest_score_id]
     if not ids:
         return {}
-    return {s.id: s for s in db.scalars(select(LeadScore).where(LeadScore.id.in_(ids)))}
+    tenant = tenant_id or leads[0].tenant_id
+    rows = db.scalars(select(LeadScore).where(LeadScore.id.in_(ids), LeadScore.tenant_id == tenant))
+    return {s.id: s for s in rows}
 
 
 def _latest(lead: Lead, scores: dict[uuid.UUID, LeadScore]) -> LatestScoreOut | None:
@@ -375,8 +379,16 @@ def require_lead(
 
 
 def get_lead(db: Session, tenant_id: uuid.UUID, lead_id: uuid.UUID) -> LeadOut:
+    from app.modules.qualification.service import evidence_changed  # avoids an import cycle
+
     lead = require_lead(db, tenant_id, lead_id)
-    return to_out(lead, _owner_names(db, [lead.owner_id]), _scores(db, [lead]))
+    scores = _scores(db, [lead], tenant_id)
+    out = to_out(lead, _owner_names(db, [lead.owner_id]), scores)
+    if out.latest_score is not None and lead.latest_score_id in scores:
+        out.latest_score.evidence_changed = evidence_changed(
+            db, tenant_id, scores[lead.latest_score_id]
+        )
+    return out
 
 
 def list_leads(

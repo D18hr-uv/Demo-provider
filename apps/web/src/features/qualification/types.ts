@@ -41,6 +41,7 @@ export type Override = {
   from_result: Result;
   result: Result;
   reason: string;
+  carried_from_score_id: string | null;
   created_by: string | null;
   created_at: string;
 };
@@ -68,6 +69,7 @@ export type Score = {
   engine_version: string;
   as_of: string;
   input_hash: string;
+  evidence_changed: boolean;
   overrides: Override[];
   created_by: string | null;
   created_at: string;
@@ -81,6 +83,7 @@ export type LatestScore = {
   result: Result;
   effective_result: Result;
   rule_version: number;
+  evidence_changed?: boolean | null;
   created_at: string;
 };
 

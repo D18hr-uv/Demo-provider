@@ -81,6 +81,7 @@ class ScoreResult:
     engine_version: str
     as_of: date
     input_hash: str
+    evidence_hash: str
 
 
 def _usable(facts: list[Fact], as_of: date) -> dict[str, list[Fact]]:
@@ -217,8 +218,14 @@ def _timing(rules: IcpRules, facts: dict[str, list[Fact]], weight: int, as_of: d
             return Criterion("timing", _LABELS["timing"], weight, Decimal(1), Decimal(weight),
                              "matched", f"Recent signal ({f.observed_at.isoformat()}): {f.value}.",
                              [_evidence(f)])  # fmt: skip
-    f = items[0]
-    when = f.observed_at.isoformat() if f.observed_at else "an unknown date"
+    dated = [f for f in items if f.observed_at is not None]
+    if not dated:
+        return Criterion("timing", _LABELS["timing"], weight, Decimal(0), Decimal(0), "missing",
+                         "The timing signal has no date yet, so its recency is unknown — not "
+                         "counted against this lead.", [_evidence(items[0])],
+                         missing_weight=Decimal(weight))  # fmt: skip
+    f = max(dated, key=lambda x: (x.observed_at, x.item_id))
+    when = f.observed_at.isoformat() if f.observed_at else ""
     return Criterion("timing", _LABELS["timing"], weight, Decimal(0), Decimal(0), "unmatched",
                      f"Latest signal is from {when}, older than {window} days.",
                      [_evidence(f)])  # fmt: skip
@@ -259,30 +266,43 @@ def _exclusions(rules: IcpRules, facts: dict[str, list[Fact]]) -> list[dict[str,
     return out
 
 
+def _fact_rows(facts: dict[str, list[Fact]]) -> list[list[Any]]:
+    return sorted(
+        (
+            [
+                f.item_id,
+                f.key,
+                f.value,
+                str(f.confidence),
+                f.status == "verified",
+                f.observed_at.isoformat() if f.observed_at else None,
+            ]  # fmt: skip
+            for items in facts.values()
+            for f in items
+        ),
+        key=lambda row: json.dumps(row, sort_keys=True, default=str),
+    )
+
+
+def _digest(canon: dict[str, Any]) -> str:
+    raw = json.dumps(canon, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def evidence_hash(facts: list[Fact], as_of: date) -> str:
+    """Hash of the usable evidence alone; differs when a fact is added, changed or reviewed."""
+    return _digest({"facts": _fact_rows(_usable(facts, as_of))})
+
+
 def _hash(facts: dict[str, list[Fact]], rules: IcpRules, rule_version: int, as_of: date) -> str:
     canon = {
         "engine": ENGINE_VERSION,
         "rule_version": rule_version,
         "rules": rules.model_dump(mode="json"),
         "as_of": as_of.isoformat(),
-        "facts": sorted(
-            (
-                [
-                    f.item_id,
-                    f.key,
-                    f.value,
-                    str(f.confidence),
-                    f.status == "verified",
-                    f.observed_at.isoformat() if f.observed_at else None,
-                ]  # fmt: skip
-                for items in facts.values()
-                for f in items
-            ),
-            key=lambda row: json.dumps(row, sort_keys=True, default=str),
-        ),
+        "facts": _fact_rows(facts),
     }
-    raw = json.dumps(canon, sort_keys=True, separators=(",", ":"), default=str)
-    return hashlib.sha256(raw.encode()).hexdigest()
+    return _digest(canon)
 
 
 def score(facts: list[Fact], rules: IcpRules, rule_version: int, as_of: date) -> ScoreResult:
@@ -334,6 +354,9 @@ def score(facts: list[Fact], rules: IcpRules, rule_version: int, as_of: date) ->
     criteria = [built[c] for c in CRITERIA]
     total = sum((c.points for c in criteria), Decimal(0))
     potential = sum((c.missing_weight for c in criteria), Decimal(0))
+    # Missing evidence also holds back data-confidence points: count them as still at stake so
+    # a lead is never "not qualified" only because evidence has not been found yet.
+    potential += Decimal(dc_w) * (1 - coverage)
     final = int(total.quantize(Decimal(1), ROUND_HALF_UP))
     exclusions = _exclusions(rules, usable)
 
@@ -383,4 +406,5 @@ def score(facts: list[Fact], rules: IcpRules, rule_version: int, as_of: date) ->
         engine_version=ENGINE_VERSION,
         as_of=as_of,
         input_hash=_hash(usable, rules, rule_version, as_of),
+        evidence_hash=evidence_hash(facts, as_of),
     )
