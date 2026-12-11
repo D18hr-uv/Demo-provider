@@ -24,20 +24,32 @@ POLL_SECONDS = 2.0
 
 
 def expire_approvals(engine: Engine, now: datetime) -> int:
-    """Pending approvals past their expiry become expired; their runs are re-queued to move on."""
-    with Session(engine) as db, db.begin():
-        due = db.scalars(
-            select(ApprovalRequest)
-            .where(ApprovalRequest.status == "pending", ApprovalRequest.expires_at <= now)
-            .with_for_update(skip_locked=True)
+    """Pending approvals past their expiry become expired; their runs are re-queued to move on.
+
+    Lock order is run, then approval — the same as approve/reject/revise/cancel and the runner —
+    so the sweep cannot deadlock with a person acting on the same run.
+    """
+    with Session(engine) as db:
+        due = db.execute(
+            select(ApprovalRequest.id, ApprovalRequest.run_id).where(
+                ApprovalRequest.status == "pending", ApprovalRequest.expires_at <= now
+            )
         ).all()
-        for a in due:
+    expired = 0
+    for approval_id, run_id in due:
+        with Session(engine) as db, db.begin():
+            run = db.scalar(select(AgentRun).where(AgentRun.id == run_id).with_for_update())
+            a = db.scalar(
+                select(ApprovalRequest).where(ApprovalRequest.id == approval_id).with_for_update()
+            )
+            if run is None or a is None or a.status != "pending" or a.expires_at > now:
+                continue  # decided meanwhile
             a.status = "expired"
-            run = db.scalar(select(AgentRun).where(AgentRun.id == a.run_id).with_for_update())
-            if run is not None and run.status == "waiting_approval":
+            expired += 1
+            if run.status == "waiting_approval":
                 run.status = "queued"
                 tasks.enqueue(db, run.tenant_id, RUN_TASK, run.id, run_after=now)
-        return len(due)
+    return expired
 
 
 def _fail_run(engine: Engine, run_id: uuid.UUID, code: str, now: datetime) -> None:
