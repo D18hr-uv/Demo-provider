@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.modules.agents.routes import router as agents_router
 from app.modules.businesses.routes import router as businesses_router
 from app.modules.catalog.routes import router as catalog_router
 from app.modules.identity.routes import router as identity_router
@@ -12,3 +13,4 @@ api_router.include_router(identity_router)
 api_router.include_router(tenants_router)
 api_router.include_router(businesses_router)
 api_router.include_router(catalog_router)
+api_router.include_router(agents_router)

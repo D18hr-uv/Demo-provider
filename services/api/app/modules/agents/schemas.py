@@ -1,0 +1,103 @@
+import uuid
+from datetime import datetime
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+
+Role = Literal[
+    "research",
+    "qualification",
+    "sales_strategy",
+    "outreach",
+    "conversation",
+    "scheduling",
+    "demo_host",
+    "follow_up",
+    "crm_assistant",
+    "generalist",
+]
+Preset = Literal["assistant", "supervised", "autonomous", "advanced"]
+Status = Literal["draft", "active", "paused"]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+Objective = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+Disclosure = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+Language = Annotated[str, StringConstraints(pattern=r"^[a-z]{2,3}(-[A-Z]{2})?$")]
+Scope = list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]]
+
+
+class AgentCreate(BaseModel):
+    name: Name
+    role: Role
+    objective: Objective
+    business_id: uuid.UUID | None = None
+    language: Language = "en"
+    tone: Short | None = None
+    disclosure: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None = (
+        None
+    )
+    autonomy_preset: Preset = "assistant"
+    knowledge_scope: Scope = Field(default_factory=list)
+
+
+REQUIRED_ON_UPDATE = ("name", "role", "objective", "language", "autonomy_preset", "status")
+
+
+class AgentUpdate(BaseModel):
+    name: Name | None = None
+    role: Role | None = None
+    objective: Objective | None = None
+    language: Language | None = None
+    tone: Short | None = None
+    disclosure: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None = (
+        None
+    )
+    autonomy_preset: Preset | None = None
+    knowledge_scope: Scope | None = None
+    status: Status | None = None
+
+    @field_validator(*REQUIRED_ON_UPDATE, mode="before")
+    @classmethod
+    def _not_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("This field is required and cannot be cleared.")
+        return value
+
+    @model_validator(mode="after")
+    def _not_empty(self) -> "AgentUpdate":
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one field to update.")
+        return self
+
+
+class GrantOut(BaseModel):
+    tool_name: str
+    scopes: list[str]
+    limits: dict[str, Any]
+
+
+class AgentOut(BaseModel):
+    id: uuid.UUID
+    business_id: uuid.UUID | None
+    name: str
+    role: str
+    objective: str
+    language: str
+    tone: str | None
+    disclosure: str
+    autonomy_preset: str
+    knowledge_scope: list[Any]
+    status: str
+    prompt_version: str
+    current_version: int
+    grants: list[GrantOut]
+    updated_at: datetime
+
+
+class AgentVersionOut(BaseModel):
+    model_config = {"from_attributes": True}
+    version: int
+    config: dict[str, Any]
+    prompt_version: str
+    created_by_user_id: uuid.UUID | None
+    created_at: datetime

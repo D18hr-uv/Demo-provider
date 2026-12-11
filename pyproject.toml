@@ -13,3 +13,7 @@ plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 testpaths = ["services/api/tests"]
+
+[tool.ruff.lint.per-file-ignores]
+# Generated migrations embed long SQL constraint strings.
+"**/migrations/versions/*.py" = ["E501"]
