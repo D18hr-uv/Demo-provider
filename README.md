@@ -12,7 +12,8 @@ Build design: `docs/superpowers/specs/2026-12-11-stage-a-prototype-design.md`.
 |--------|-------|-------|
 | P0 | Foundation: repo, web, API, DB, health/readiness, logs | done |
 | P1 | Prototype sign-in, tenants/workspaces, business profiles, demo seed | done |
-| P2–P11 | Products & agents → … → investor readiness | planned |
+| P2 | Products, dated prices, claims, agents with versions, tool grants, policy decisions | done |
+| P3–P11 | Knowledge → … → investor readiness | planned |
 
 ## Capability modes
 
