@@ -33,6 +33,9 @@ SEED_EMAIL = "founder@example.test"
 SEED_PASSWORD = "local-demo-password"
 SEED_DIR = Path(__file__).resolve().parents[2] / "seed_data" / "businesses"
 KNOWLEDGE_DIR = SEED_DIR.parent / "knowledge"
+LEADS_DIR = SEED_DIR.parent / "leads"
+# Demo pipeline progress applied to freshly imported seed leads, in file order.
+SEED_STAGE_PLAN = ("researched", "researched", "researched", "qualified", "qualified", "contacted")
 
 
 @dataclass(frozen=True)
@@ -193,6 +196,58 @@ def seed_knowledge(engine: Engine, store: ObjectStore) -> int:
     return created
 
 
+def seed_leads(engine: Engine) -> int:
+    """Import each business's synthetic lead CSV through the real import pipeline (FR-LEAD-001).
+
+    Idempotent by file checksum: a file already committed in the tenant is not imported again.
+    Possible duplicates are skipped (never merged). Returns the number of leads created.
+    """
+    import hashlib
+
+    from app.modules.crm import service as crm
+    from app.modules.crm.schemas import LeadUpdate
+    from app.modules.lead_imports import service as imports
+    from app.modules.lead_imports.models import LeadImport
+    from app.modules.tenants.dependencies import TenantContext
+
+    created = 0
+    with Session(engine) as db, db.begin():
+        user = _seed_user(db)
+        for path in sorted(SEED_DIR.glob("*.json")):
+            spec = json.loads(path.read_text())
+            tenant_id = _seed_tenant_id(db, user.id, spec["tenant"]["name"])
+            if tenant_id is None or not spec.get("leads"):
+                continue
+            data = (LEADS_DIR / spec["leads"]).read_bytes()
+            done = db.scalar(
+                select(LeadImport.id).where(
+                    LeadImport.tenant_id == tenant_id,
+                    LeadImport.sha256 == hashlib.sha256(data).hexdigest(),
+                    LeadImport.status == "committed",
+                )
+            )
+            if done is not None:
+                continue
+            business_id = db.scalar(
+                select(BusinessProfile.id).where(
+                    BusinessProfile.tenant_id == tenant_id,
+                    BusinessProfile.display_name == spec["business"]["display_name"],
+                )
+            )
+            ctx = TenantContext(tenant_id=tenant_id, user_id=user.id, role="owner")
+            imp = imports.create_import(db, ctx, data, spec["leads"], business_id)
+            preview = imports.set_mapping(db, ctx, imp.id, imp.suggested_mapping)
+            for row in imports.list_rows(db, tenant_id, imp.id, "review", 500, 0):
+                imports.decide_row(db, ctx, imp.id, row.row_no, "skip")
+            result = imports.commit(db, ctx, preview.id)
+            created += result.summary.get("created", 0)
+            rows = imports.list_rows(db, tenant_id, imp.id, "new", len(SEED_STAGE_PLAN), 0)
+            for row, stage in zip(rows, SEED_STAGE_PLAN, strict=False):
+                if row.lead_id is not None:
+                    crm.update_lead(db, ctx, row.lead_id, LeadUpdate(stage_code=stage))
+    return created
+
+
 def main() -> None:
     from app.core.config import get_settings
     from app.db.session import get_engine
@@ -204,9 +259,11 @@ def main() -> None:
     with Session(engine) as db, db.begin():
         result = seed_demo(db)
     docs = seed_knowledge(engine, ObjectStore(settings.storage_dir))
+    leads = seed_leads(engine)
     engine.dispose()
     print(
         f"seed: created={result.created} existing={result.existing} documents={docs} "
+        f"leads={leads} "
         f"(login {SEED_EMAIL})"
     )
 
