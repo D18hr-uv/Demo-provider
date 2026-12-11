@@ -4,13 +4,12 @@ import uuid
 
 from sqlalchemy.orm import Session
 
-from app.core.errors import AppError
+from app.core.errors import not_found
 from app.modules.tenants import repository
 from app.modules.tenants.models import Membership, Tenant, Workspace
 from app.modules.tenants.schemas import TenantCreate, TenantOut, TenantUpdate
 
 DEFAULT_WORKSPACE_NAME = "Main workspace"
-NOT_FOUND = AppError("NOT_FOUND", "Resource not found.", 404)
 
 
 def create_tenant(db: Session, owner_id: uuid.UUID, data: TenantCreate) -> TenantOut:
@@ -50,7 +49,7 @@ def list_tenants(db: Session, user_id: uuid.UUID) -> list[TenantOut]:
 def get_tenant(db: Session, tenant_id: uuid.UUID, role: str) -> TenantOut:
     tenant = repository.get_tenant(db, tenant_id)
     if tenant is None:
-        raise NOT_FOUND
+        raise not_found()
     ws = repository.default_workspace(db, tenant_id)
     return to_out(tenant, role, ws.id if ws else None)
 
@@ -58,7 +57,7 @@ def get_tenant(db: Session, tenant_id: uuid.UUID, role: str) -> TenantOut:
 def update_tenant(db: Session, tenant_id: uuid.UUID, role: str, data: TenantUpdate) -> TenantOut:
     tenant = repository.get_tenant(db, tenant_id)
     if tenant is None:
-        raise NOT_FOUND
+        raise not_found()
     for field, value in data.model_dump(exclude_unset=True, exclude_none=True).items():
         setattr(tenant, field, value)
     db.flush()

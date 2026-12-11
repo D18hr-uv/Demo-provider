@@ -85,3 +85,8 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(Exception, _unhandled)
+
+
+def not_found() -> AppError:
+    """A fresh 404 per raise (never share exception instances: tracebacks accumulate)."""
+    return AppError("NOT_FOUND", "Resource not found.", 404)

@@ -4,11 +4,11 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from app.core.errors import not_found
 from app.modules.businesses import repository
 from app.modules.businesses.models import BusinessProfile
 from app.modules.businesses.schemas import BusinessCreate, BusinessOut, BusinessUpdate
 from app.modules.tenants import repository as tenant_repository
-from app.modules.tenants.service import NOT_FOUND
 
 
 def create_business(db: Session, tenant_id: uuid.UUID, data: BusinessCreate) -> BusinessOut:
@@ -17,7 +17,7 @@ def create_business(db: Session, tenant_id: uuid.UUID, data: BusinessCreate) -> 
     else:
         workspace = tenant_repository.get_workspace(db, tenant_id, data.workspace_id)
     if workspace is None:
-        raise NOT_FOUND
+        raise not_found()
     fields = data.model_dump(exclude={"workspace_id"})
     business = repository.add(
         db, BusinessProfile(tenant_id=tenant_id, workspace_id=workspace.id, **fields)
@@ -32,7 +32,7 @@ def list_businesses(db: Session, tenant_id: uuid.UUID) -> list[BusinessOut]:
 def get_business(db: Session, tenant_id: uuid.UUID, business_id: uuid.UUID) -> BusinessOut:
     business = repository.get_for_tenant(db, tenant_id, business_id)
     if business is None:
-        raise NOT_FOUND
+        raise not_found()
     return BusinessOut.model_validate(business)
 
 
@@ -41,7 +41,7 @@ def update_business(
 ) -> BusinessOut:
     business = repository.get_for_tenant(db, tenant_id, business_id)
     if business is None:
-        raise NOT_FOUND
+        raise not_found()
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(business, field, value)
     business.version = business.version + 1

@@ -17,7 +17,10 @@ from app.modules.identity.passwords import (
 )
 
 SESSION_TTL = timedelta(days=7)
-INVALID_CREDENTIALS = AppError("INVALID_CREDENTIALS", "Email or password is incorrect.", 401)
+
+
+def invalid_credentials() -> AppError:
+    return AppError("INVALID_CREDENTIALS", "Email or password is incorrect.", 401)
 
 
 @dataclass(frozen=True)
@@ -59,7 +62,7 @@ def login(db: Session, email: str, password: str) -> SignedIn:
     user = repository.get_user_by_email(db, normalise_email(email))
     ok = verify_password(user.password_hash if user else None, password)
     if not ok or user is None or user.status != "active":
-        raise INVALID_CREDENTIALS
+        raise invalid_credentials()
     return _start_session(db, user)
 
 

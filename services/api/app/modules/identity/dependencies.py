@@ -19,7 +19,9 @@ class CurrentUser:
     display_name: str
 
 
-def get_current_user(request: Request, db: Annotated[Session, Depends(get_db)]) -> CurrentUser:
+def get_current_user(
+    request: Request, db: Annotated[Session, Depends(get_db, scope="function")]
+) -> CurrentUser:
     token = request.cookies.get(SESSION_COOKIE)
     user = service.user_for_token(db, token) if token else None
     if user is None:
@@ -28,4 +30,6 @@ def get_current_user(request: Request, db: Annotated[Session, Depends(get_db)]) 
 
 
 CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]
-DbDep = Annotated[Session, Depends(get_db)]
+# scope="function": commit before the response is sent, so a failed commit is a 500,
+# never a success the client was already told about.
+DbDep = Annotated[Session, Depends(get_db, scope="function")]

@@ -4,6 +4,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends
 
 from app.core.envelope import ok
+from app.core.errors import not_found
 from app.modules.identity.dependencies import CurrentUserDep, DbDep
 from app.modules.tenants import service
 from app.modules.tenants.dependencies import TenantContext, require_permission
@@ -14,7 +15,7 @@ router = APIRouter(prefix="/tenants", tags=["tenants"])
 
 def _same_tenant(path_id: uuid.UUID, ctx: TenantContext) -> None:
     if path_id != ctx.tenant_id:
-        raise service.NOT_FOUND
+        raise not_found()
 
 
 @router.post("", status_code=201)

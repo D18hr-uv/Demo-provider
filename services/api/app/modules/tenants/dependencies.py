@@ -7,11 +7,10 @@ from typing import Annotated
 
 from fastapi import Depends, Header
 
-from app.core.errors import AppError
+from app.core.errors import AppError, not_found
 from app.core.permissions import role_has
 from app.modules.identity.dependencies import CurrentUserDep, DbDep
 from app.modules.tenants import repository
-from app.modules.tenants.service import NOT_FOUND
 
 
 @dataclass(frozen=True)
@@ -31,10 +30,10 @@ def get_tenant_context(
     try:
         tenant_id = uuid.UUID(x_tenant_id)
     except ValueError:
-        raise NOT_FOUND from None
+        raise not_found() from None
     membership = repository.active_membership(db, tenant_id, user.id)
     if membership is None:
-        raise NOT_FOUND  # never reveal whether another tenant exists
+        raise not_found()  # never reveal whether another tenant exists
     return TenantContext(tenant_id=tenant_id, user_id=user.id, role=membership.role)
 
 
