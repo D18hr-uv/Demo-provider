@@ -1,5 +1,7 @@
 """FastAPI application factory. Run with: uvicorn app.main:create_app --factory"""
 
+from functools import partial
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -10,6 +12,7 @@ from app.core.health import router as health_router
 from app.core.logging import configure_logging
 from app.core.request_context import RequestContextMiddleware
 from app.db.session import get_engine
+from app.modules.knowledge.jobs import process_job
 from app.modules.knowledge.storage import ObjectStore
 
 
@@ -20,6 +23,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = get_engine(settings)
     app.state.object_store = ObjectStore(settings.storage_dir)
+    app.state.run_knowledge_job = partial(process_job, app.state.engine, app.state.object_store)
     # Order matters: RequestContext is added first so it runs INSIDE CORS; its 500 envelope
     # therefore still gets CORS headers and carries the request's own correlation ID.
     app.add_middleware(RequestContextMiddleware)
