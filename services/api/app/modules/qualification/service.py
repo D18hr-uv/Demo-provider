@@ -16,7 +16,7 @@ from app.modules.qualification import engine
 from app.modules.qualification.engine import Criterion, Fact
 from app.modules.qualification.models import IcpProfile, LeadScore, ScoreOverride
 from app.modules.qualification.rules import IcpRules, IcpSave, check_rules
-from app.modules.qualification.schemas import IcpOut, OverrideOut, ScoreOut
+from app.modules.qualification.schemas import IcpOut, OverrideIn, OverrideOut, ScoreOut
 from app.modules.research import service as research
 from app.modules.tenants.dependencies import TenantContext
 
@@ -318,3 +318,71 @@ def list_scores(db: Session, tenant_id: uuid.UUID, lead_id: uuid.UUID) -> list[S
     overrides = _overrides(db, tenant_id, [r.id for r in rows])
     thresholds = _thresholds(db, tenant_id, {r.icp_profile_id for r in rows})
     return [score_out(r, overrides.get(r.id, []), thresholds.get(r.icp_profile_id)) for r in rows]
+
+
+MIN_REASON = 10
+
+
+def override(
+    db: Session, ctx: TenantContext, lead_id: uuid.UUID, score_id: uuid.UUID, body: OverrideIn
+) -> ScoreOut:
+    """FR-LEAD-009 human override: recorded with its reason; the computed score is untouched."""
+    reason = " ".join(body.reason.split())
+    if len(reason) < MIN_REASON:
+        raise AppError(
+            "REASON_REQUIRED",
+            f"Explain the override in at least {MIN_REASON} characters.",
+            422,
+            [{"code": "REASON_REQUIRED", "field": "reason", "message": "Reason is too short."}],
+        )
+    lead = crm.require_lead(db, ctx.tenant_id, lead_id, for_update=True)
+    score = db.scalar(
+        select(LeadScore).where(
+            LeadScore.id == score_id,
+            LeadScore.tenant_id == ctx.tenant_id,
+            LeadScore.lead_id == lead.id,
+        )
+    )
+    if score is None:
+        raise not_found()
+    if lead.latest_score_id != score.id:
+        raise AppError(
+            "SCORE_SUPERSEDED",
+            "A newer score exists for this lead; review that one instead.",
+            409,
+        )
+    current = lead.qualification or score.result
+    if body.result == current:
+        raise AppError(
+            "OVERRIDE_UNCHANGED",
+            f"The lead is already {RESULT_LABELS[current].lower()}.",
+            422,
+            [{"code": "OVERRIDE_UNCHANGED", "field": "result", "message": "No change."}],
+        )
+    db.add(
+        ScoreOverride(
+            tenant_id=ctx.tenant_id,
+            score_id=score.id,
+            lead_id=lead.id,
+            from_result=current,
+            result=body.result,
+            reason=reason,
+            created_by=ctx.user_id,
+        )
+    )
+    lead.qualification = body.result
+    if body.result == "qualified" and lead.stage.code in ("new", "researched"):
+        lead.stage_id = crm.stage_by_code(db, ctx.tenant_id, "qualified").id
+    crm.record_activity(
+        db,
+        ctx.tenant_id,
+        "lead",
+        lead.id,
+        "lead.score_overridden",
+        ctx.user_id,
+        f"Qualification overridden: {RESULT_LABELS[current]} → {RESULT_LABELS[body.result]}",
+        ref_id=score.id,
+        details={"score_id": str(score.id), "from": current, "to": body.result, "reason": reason},
+    )
+    db.flush()
+    return _out(db, ctx.tenant_id, score)

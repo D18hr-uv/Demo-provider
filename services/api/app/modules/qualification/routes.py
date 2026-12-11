@@ -7,12 +7,14 @@ from app.core.envelope import ok
 from app.modules.identity.dependencies import DbDep
 from app.modules.qualification import service
 from app.modules.qualification.rules import IcpSave
+from app.modules.qualification.schemas import OverrideIn
 from app.modules.tenants.dependencies import TenantContext, require_permission
 
 router = APIRouter(tags=["qualification"])
 IcpReader = Annotated[TenantContext, Depends(require_permission("icp.read"))]
 IcpManager = Annotated[TenantContext, Depends(require_permission("icp.manage"))]
 LeadReader = Annotated[TenantContext, Depends(require_permission("lead.read"))]
+Overrider = Annotated[TenantContext, Depends(require_permission("lead.score_override"))]
 Qualifier = Annotated[TenantContext, Depends(require_permission("lead.qualify"))]
 
 
@@ -45,3 +47,10 @@ def qualify(lead_id: uuid.UUID, ctx: Qualifier, db: DbDep, response: Response) -
 @router.get("/leads/{lead_id}/scores")
 def list_scores(lead_id: uuid.UUID, ctx: LeadReader, db: DbDep) -> dict[str, Any]:
     return ok([s.model_dump(mode="json") for s in service.list_scores(db, ctx.tenant_id, lead_id)])
+
+
+@router.post("/leads/{lead_id}/scores/{score_id}/override", status_code=201)
+def override(
+    lead_id: uuid.UUID, score_id: uuid.UUID, body: OverrideIn, ctx: Overrider, db: DbDep
+) -> dict[str, Any]:
+    return ok(service.override(db, ctx, lead_id, score_id, body).model_dump(mode="json"))

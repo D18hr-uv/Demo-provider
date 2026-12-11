@@ -1,8 +1,8 @@
 import uuid
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class IcpOut(BaseModel):
@@ -47,3 +47,10 @@ class ScoreOut(BaseModel):
     overrides: list[OverrideOut]
     created_by: uuid.UUID | None
     created_at: datetime
+
+
+class OverrideIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    result: Literal["qualified", "not_qualified", "excluded"]
+    reason: str = Field(max_length=1000)
