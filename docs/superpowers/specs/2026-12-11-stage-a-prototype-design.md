@@ -48,7 +48,7 @@ external CRM sync, paid avatars, production payments, LinkedIn scraping. These a
 | # | Decision | Who |
 |---|----------|-----|
 | D1 | Sequential P0→P11 per PDF | User |
-| D2 | **Homebrew instead of Docker for now**: `postgresql@17` + `pgvector`, `mailpit` as local services. `docker-compose.yml` still written (PDF P0 item) but not required to run. Revisit Docker before P10 (browser worker isolation). Recorded as ADR-0001 in repo. | User |
+| D2 | **Homebrew instead of Docker for now**: `postgresql@18` + `pgvector` (native /opt/homebrew; see ADR-0001 amendment), `mailpit` as local services. `docker-compose.yml` still written (PDF P0 item) but not required to run. Revisit Docker before P10 (browser worker isolation). Recorded as ADR-0001 in repo. | User |
 | D3 | Python managed with **uv**; pin Python **3.12** (`.python-version`) for library compatibility rather than system 3.14. | Claude |
 | D4 | Node: use installed Node with **npm** (PDF runbook uses `npm ci`). `.nvmrc` pins current LTS major. | Claude |
 | D5 | Tooling: Ruff + **mypy** (pinned), pytest + coverage; ESLint, Prettier, `tsc --noEmit`, Vitest; Playwright added when first needed. | Claude |

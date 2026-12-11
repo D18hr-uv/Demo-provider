@@ -16,3 +16,9 @@ maintained but marked UNVERIFIED until a Docker runtime is available. Stage A "f
 - No container isolation for local services; data lives in the Homebrew data directory.
 - Revisit before Sprint P10: the browser demo worker needs container/network isolation.
 - Windows/Linux setup scripts deferred.
+
+## Amendment (2026-12-11, during P0)
+- The pre-existing Homebrew was an unsupported Intel/Rosetta install at `/usr/local`. Native Apple Silicon
+  Homebrew was installed at `/opt/homebrew`; project scripts call `/opt/homebrew/bin/brew` explicitly.
+- `postgresql@18` is used instead of `@17` because Homebrew's `pgvector` bottle ships for PG 18/19 only.
+- `scripts/db-setup.sh` enables the `vector` extension (as the local superuser) in `aisw_dev` and `aisw_test`.
