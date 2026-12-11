@@ -17,6 +17,8 @@ TEST_DB_URL = os.environ.get(
 
 # Every application table except system_metadata, children first.
 APP_TABLES = [
+    "lead_import_rows",
+    "lead_imports",
     "activities",
     "leads",
     "pipeline_stages",
@@ -120,4 +122,15 @@ def upload(client, headers, content: bytes, filename: str = "doc.txt", **fields)
         headers=headers,
         files={"file": (filename, content, "application/octet-stream")},
         data=data,
+    )
+
+
+def upload_csv(client, headers, content: bytes | str, filename: str = "leads.csv", **fields):  # type: ignore[no-untyped-def]
+    if isinstance(content, str):
+        content = content.encode()
+    return client.post(
+        "/api/v1/leads/imports",
+        headers=headers,
+        files={"file": (filename, content, "text/csv")},
+        data=fields,
     )

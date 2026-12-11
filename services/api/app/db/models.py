@@ -7,6 +7,7 @@ from app.modules.crm.models import Activity, Company, Contact, Lead, LeadSource,
 from app.modules.governance.models import PolicyDecision
 from app.modules.identity.models import User, UserSession
 from app.modules.knowledge.models import KnowledgeChunk, KnowledgeJob, KnowledgeSource
+from app.modules.lead_imports.models import LeadImport, LeadImportRow
 from app.modules.tenants.models import Membership, Tenant, Workspace
 
 __all__ = [
@@ -14,6 +15,8 @@ __all__ = [
     "Company",
     "Contact",
     "Lead",
+    "LeadImport",
+    "LeadImportRow",
     "LeadSource",
     "PipelineStage",
     "Agent",

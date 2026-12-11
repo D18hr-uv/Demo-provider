@@ -9,6 +9,7 @@ from app.modules.crm.routes import router as crm_router
 from app.modules.governance.routes import router as governance_router
 from app.modules.identity.routes import router as identity_router
 from app.modules.knowledge.routes import router as knowledge_router
+from app.modules.lead_imports.routes import router as lead_imports_router
 from app.modules.tenants.routes import router as tenants_router
 from app.modules.tools.routes import router as tools_router
 
@@ -21,4 +22,5 @@ api_router.include_router(agents_router)
 api_router.include_router(tools_router)
 api_router.include_router(governance_router)
 api_router.include_router(knowledge_router)
+api_router.include_router(lead_imports_router)
 api_router.include_router(crm_router)
