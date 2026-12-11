@@ -77,3 +77,47 @@ def get_job(job_id: uuid.UUID, ctx: Reader, db: DbDep) -> dict[str, Any]:
 @router.post("/search")
 def search(body: SearchIn, ctx: Reader, db: DbDep) -> dict[str, Any]:
     return ok(service.search(db, ctx.tenant_id, ctx.user_id, body).model_dump(mode="json"))
+
+
+@router.post("/sources/{source_id}/versions", status_code=202)
+async def new_version(
+    source_id: uuid.UUID,
+    request: Request,
+    tasks: BackgroundTasks,
+    ctx: Manager,
+    db: DbDep,
+    file: Annotated[UploadFile, File()],
+) -> dict[str, Any]:
+    settings = request.app.state.settings
+    data = await file.read(settings.knowledge_max_bytes + 1)
+    out, job_id = service.new_version(
+        db,
+        request.app.state.object_store,
+        ctx.tenant_id,
+        source_id,
+        file.filename or "",
+        data,
+        settings.knowledge_max_bytes,
+    )
+    schedule(request, tasks, job_id)
+    return ok(out.model_dump(mode="json"))
+
+
+@router.post("/sources/{source_id}/reprocess", status_code=202)
+def reprocess(
+    source_id: uuid.UUID, request: Request, tasks: BackgroundTasks, ctx: Manager, db: DbDep
+) -> dict[str, Any]:
+    out, job_id = service.reprocess(db, ctx.tenant_id, source_id)
+    schedule(request, tasks, job_id)
+    return ok(out.model_dump(mode="json"))
+
+
+@router.delete("/sources/{source_id}")
+def delete_source(
+    source_id: uuid.UUID, request: Request, tasks: BackgroundTasks, ctx: Manager, db: DbDep
+) -> dict[str, Any]:
+    out, keys = service.delete_source(db, ctx.tenant_id, source_id)
+    store = request.app.state.object_store
+    for key in keys:  # after the response: the tombstone has committed first
+        tasks.add_task(store.delete, key)
+    return ok(out.model_dump(mode="json"))

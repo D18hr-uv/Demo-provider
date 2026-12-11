@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, not_found
@@ -214,3 +214,85 @@ def search(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data: SearchIn
         source_ids=source_ids,
         fact_business_ids=business_ids_for_facts,
     )
+
+
+def _require_live(db: Session, tenant_id: uuid.UUID, source_id: uuid.UUID) -> KnowledgeSource:
+    source = require_source(db, tenant_id, source_id, for_update=True)
+    if source.status == "deleted":
+        raise AppError("SOURCE_DELETED", "This source has been deleted.", 409)
+    return source
+
+
+def new_version(
+    db: Session,
+    store: ObjectStore,
+    tenant_id: uuid.UUID,
+    source_id: uuid.UUID,
+    filename: str,
+    data: bytes,
+    max_bytes: int,
+) -> tuple[SourceOut, uuid.UUID]:
+    """Upload a replacement file. The approved version keeps serving until this one is indexed;
+    once indexed, the old content is removed and the new version needs approval."""
+    source = _require_live(db, tenant_id, source_id)
+    file_type = validate_upload(data, max_bytes)
+    key, sha = store.put(tenant_id, data)
+    source.version += 1
+    source.file_type = file_type
+    source.object_key, source.checksum, source.size_bytes = key, sha, len(data)
+    source.original_filename = sanitize_filename(filename)
+    source.status, source.error_code = "processing", None
+    db.flush()
+    job = _queue_job(db, source, "ingest")
+    db.refresh(source)
+    return to_out(db, source), job.id
+
+
+def reprocess(
+    db: Session, tenant_id: uuid.UUID, source_id: uuid.UUID
+) -> tuple[SourceOut, uuid.UUID]:
+    source = _require_live(db, tenant_id, source_id)
+    source.status, source.error_code = "processing", None
+    db.flush()
+    job = _queue_job(db, source, "reprocess")
+    db.refresh(source)
+    return to_out(db, source), job.id
+
+
+def delete_source(
+    db: Session, tenant_id: uuid.UUID, source_id: uuid.UUID
+) -> tuple[SourceOut, list[str]]:
+    """Tombstone the source, delete every derived chunk, cancel pending jobs, and return the
+    object keys no live source still needs (removed after commit). Idempotent."""
+    source = require_source(db, tenant_id, source_id, for_update=True)
+    if source.status == "deleted":
+        return to_out(db, source), []
+    source.status, source.deleted_at = "deleted", datetime.now(UTC)
+    db.execute(delete(KnowledgeChunk).where(KnowledgeChunk.source_id == source.id))
+    source.chunk_count = 0
+    jobs = list(
+        db.scalars(
+            select(KnowledgeJob).where(
+                KnowledgeJob.tenant_id == tenant_id, KnowledgeJob.source_id == source.id
+            )
+        )
+    )
+    for job in jobs:
+        if job.status == "QUEUED":
+            job.status, job.error_code, job.finished_at = (
+                "FAILED",
+                "SOURCE_DELETED",
+                datetime.now(UTC),
+            )
+    keys = {source.object_key, *(j.object_key for j in jobs)}
+    still_used = set(
+        db.scalars(
+            select(KnowledgeSource.object_key).where(
+                KnowledgeSource.tenant_id == tenant_id,
+                KnowledgeSource.status != "deleted",
+                KnowledgeSource.object_key.in_(keys),
+            )
+        )
+    )
+    db.flush()
+    return to_out(db, source), sorted(keys - still_used)
