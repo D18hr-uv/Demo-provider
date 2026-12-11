@@ -47,3 +47,27 @@ def clean_db(db_engine: Engine) -> Iterator[Engine]:
     yield db_engine
     with db_engine.begin() as conn:
         conn.execute(text(f"TRUNCATE {', '.join(APP_TABLES)} CASCADE"))
+
+
+@pytest.fixture
+def api(test_settings: Settings, clean_db: Engine):  # type: ignore[no-untyped-def]
+    """TestClient factory on a clean database. Each call returns a client with its own cookies."""
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    app = create_app(test_settings)
+
+    def make() -> TestClient:
+        return TestClient(app, raise_server_exceptions=False)
+
+    return make
+
+
+def register(client, email: str = "owner@example.test", password: str = "correct-horse-1"):  # type: ignore[no-untyped-def]
+    r = client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": password, "display_name": "Owner"},
+    )
+    assert r.status_code == 201, r.text
+    return r.json()["data"]["user"]
