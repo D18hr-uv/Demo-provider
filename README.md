@@ -14,7 +14,8 @@ Build design: `docs/superpowers/specs/2026-12-11-stage-a-prototype-design.md`.
 | P1 | Prototype sign-in, tenants/workspaces, business profiles, demo seed | done |
 | P2 | Products, dated prices, claims, agents with versions, tool grants, policy decisions | done |
 | P3 | Knowledge: upload, isolated parsing, chunks, hybrid search with citations, abstention, versions, delete | done |
-| P4–P11 | Leads & CRM → … → investor readiness | planned |
+| P4 | Leads & CRM: CSV import (mapping, dry-run, duplicate review, idempotent commit, undo), lead list/detail, timeline, pipeline | done |
+| P5–P11 | Research & qualification → … → investor readiness | planned |
 
 ## Capability modes
 
