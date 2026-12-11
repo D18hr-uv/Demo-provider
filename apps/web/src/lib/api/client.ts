@@ -50,7 +50,9 @@ export async function apiRequest<T>(
   { body, tenantId, timeoutMs = DEFAULT_TIMEOUT_MS, init }: RequestOptions = {},
 ): Promise<ApiResult<T>> {
   const headers = new Headers(init?.headers);
-  if (body !== undefined) headers.set("Content-Type", "application/json");
+  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
+  // FormData: the browser sets multipart/form-data with its boundary.
+  if (body !== undefined && !isForm) headers.set("Content-Type", "application/json");
   if (tenantId) headers.set("X-Tenant-ID", tenantId);
 
   const controller = new AbortController();
@@ -62,7 +64,7 @@ export async function apiRequest<T>(
       method,
       headers,
       credentials: "include",
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
       signal: controller.signal,
     });
   } catch {

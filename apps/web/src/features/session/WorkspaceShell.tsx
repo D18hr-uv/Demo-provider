@@ -25,6 +25,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             <nav className={`${ui.row} ${ui.nav}`} aria-label="Main">
               <Link href="/dashboard">AI Sales Workforce</Link>
               <Link href="/business">Business</Link>
+              <Link href="/knowledge">Knowledge</Link>
               <Link href="/agents">Agents</Link>
             </nav>
             <span className={ui.badge}>Prototype auth</span>

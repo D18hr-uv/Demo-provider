@@ -7,7 +7,7 @@ WEB_DIR   := apps/web
 API_PORT  ?= 8000
 WEB_PORT  ?= 3000
 
-.PHONY: help setup services dev-api dev-web migrate test test-api test-web lint format \
+.PHONY: help setup services dev-api dev-web migrate worker test test-api test-web lint format \
         reset reset-demo seed teardown check-secrets e2e
 
 help:

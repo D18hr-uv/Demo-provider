@@ -127,3 +127,19 @@ describe("apiRequest", () => {
     }
   });
 });
+
+describe("apiRequest with FormData", () => {
+  it("sends the form unchanged and lets the browser set the multipart boundary", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse(202, { data: { id: "s1" }, meta: { request_id: "r" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const form = new FormData();
+    form.set("title", "Doc");
+    await apiRequest("POST", "/api/v1/knowledge/sources", { body: form, tenantId: "t1" });
+    const init = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(init.body).toBe(form);
+    expect(new Headers(init.headers).has("Content-Type")).toBe(false);
+    expect(new Headers(init.headers).get("X-Tenant-ID")).toBe("t1");
+  });
+});
