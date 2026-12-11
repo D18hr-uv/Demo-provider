@@ -17,6 +17,7 @@ TEST_DB_URL = os.environ.get(
 
 # Every application table except system_metadata, children first.
 APP_TABLES = [
+    "policy_decisions",
     "agent_tool_grants",
     "agent_versions",
     "agents",
