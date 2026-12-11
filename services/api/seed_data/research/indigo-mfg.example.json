@@ -1,0 +1,46 @@
+{
+  "domain": "indigo-mfg.example",
+  "label": "SIMULATED — fictional prepared evidence for the local demo",
+  "facts": [
+    {
+      "key": "industry",
+      "value": "Manufacturing",
+      "source_uri": "https://indigo-mfg.example/about",
+      "excerpt": "Indigo Manufacturing makes industrial pumps.",
+      "observed_at": "2026-02-14",
+      "confidence": 0.85
+    },
+    {
+      "key": "employee_count",
+      "value": 310,
+      "source_uri": "https://indigo-mfg.example/about",
+      "excerpt": "310 people across two plants.",
+      "observed_at": "2026-09-09",
+      "confidence": 0.7
+    },
+    {
+      "key": "stated_need",
+      "value": "Workflow automation for purchase approvals",
+      "source_uri": "https://indigo-mfg.example/blog/digital",
+      "excerpt": "We are moving purchase approvals to workflow automation.",
+      "observed_at": "2026-10-11",
+      "confidence": 0.7
+    },
+    {
+      "key": "timing_signal",
+      "value": "Evaluating workflow tools this quarter",
+      "source_uri": "https://indigo-mfg.example/news/digital-plan",
+      "excerpt": "Indigo is evaluating workflow tools this quarter.",
+      "observed_at": "2026-11-05",
+      "confidence": 0.7
+    },
+    {
+      "key": "budget_signal",
+      "value": "likely",
+      "source_uri": "https://indigo-mfg.example/news/digital-plan",
+      "excerpt": "A digital budget has been set aside for 2027.",
+      "observed_at": "2026-11-05",
+      "confidence": 0.6
+    }
+  ]
+}

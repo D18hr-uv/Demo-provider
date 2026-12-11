@@ -19,6 +19,11 @@ PERMISSION_ROLES: dict[str, frozenset[str]] = {
     "lead.read": ALL_ROLES,
     "lead.write": frozenset({"owner", "admin", "sales_manager", "sales_member"}),
     "lead.import": frozenset({"owner", "admin", "sales_manager"}),
+    "lead.research": frozenset({"owner", "admin", "sales_manager", "sales_member"}),
+    "lead.qualify": frozenset({"owner", "admin", "sales_manager", "sales_member"}),
+    "lead.score_override": frozenset({"owner", "admin", "sales_manager"}),
+    "icp.read": ALL_ROLES,
+    "icp.manage": frozenset({"owner", "admin", "sales_manager"}),
 }
 
 

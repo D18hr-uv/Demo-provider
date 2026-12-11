@@ -1,0 +1,46 @@
+{
+  "domain": "kestrel-logistics.example",
+  "label": "SIMULATED — fictional prepared evidence for the local demo",
+  "facts": [
+    {
+      "key": "industry",
+      "value": "Logistics",
+      "source_uri": "https://kestrel-logistics.example/about",
+      "excerpt": "Kestrel Logistics runs freight and warehousing across India.",
+      "observed_at": "2026-09-10",
+      "confidence": 0.85
+    },
+    {
+      "key": "employee_count",
+      "value": 240,
+      "source_uri": "https://kestrel-logistics.example/careers",
+      "excerpt": "Join our team of 240 people across six hubs.",
+      "observed_at": "2026-11-15",
+      "confidence": 0.75
+    },
+    {
+      "key": "stated_need",
+      "value": "Approval workflows still run on spreadsheets and email",
+      "source_uri": "https://kestrel-logistics.example/blog/ops-2027",
+      "excerpt": "Our approvals still run on spreadsheets and email; we want one workflow.",
+      "observed_at": "2026-10-20",
+      "confidence": 0.7
+    },
+    {
+      "key": "timing_signal",
+      "value": "Hiring an operations excellence manager to modernise approvals",
+      "source_uri": "https://kestrel-logistics.example/careers/ops-excellence",
+      "excerpt": "We are hiring an Operations Excellence Manager to modernise approvals.",
+      "observed_at": "2026-11-20",
+      "confidence": 0.75
+    },
+    {
+      "key": "budget_signal",
+      "value": "likely",
+      "source_uri": "https://kestrel-logistics.example/news/funding",
+      "excerpt": "Kestrel closed a growth round to invest in operations tooling.",
+      "observed_at": "2026-08-02",
+      "confidence": 0.6
+    }
+  ]
+}

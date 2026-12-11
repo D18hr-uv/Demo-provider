@@ -1,0 +1,22 @@
+{
+  "domain": "saffron-fintech.example",
+  "label": "SIMULATED — fictional prepared evidence for the local demo",
+  "facts": [
+    {
+      "key": "industry",
+      "value": "Financial Services",
+      "source_uri": "https://saffron-fintech.example/about",
+      "excerpt": "Saffron Fintech builds lending software.",
+      "observed_at": "2026-06-15",
+      "confidence": 0.85
+    },
+    {
+      "key": "employee_count",
+      "value": 90,
+      "source_uri": "https://saffron-fintech.example/careers",
+      "excerpt": "We are a team of 90.",
+      "observed_at": "2026-10-01",
+      "confidence": 0.7
+    }
+  ]
+}

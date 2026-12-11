@@ -1,0 +1,46 @@
+{
+  "domain": "banyan-health.example",
+  "label": "SIMULATED — fictional prepared evidence for the local demo",
+  "facts": [
+    {
+      "key": "industry",
+      "value": "Healthcare",
+      "source_uri": "https://banyan-health.example/about",
+      "excerpt": "Banyan Health Systems operates 14 clinics.",
+      "observed_at": "2026-07-01",
+      "confidence": 0.85
+    },
+    {
+      "key": "employee_count",
+      "value": 420,
+      "source_uri": "https://banyan-health.example/about/team",
+      "excerpt": "More than 420 clinicians and staff.",
+      "observed_at": "2026-07-01",
+      "confidence": 0.7
+    },
+    {
+      "key": "stated_need",
+      "value": "Wants a dashboard for procurement approvals",
+      "source_uri": "https://banyan-health.example/press/procurement",
+      "excerpt": "Leadership wants a single dashboard for procurement approvals.",
+      "observed_at": "2026-10-05",
+      "confidence": 0.65
+    },
+    {
+      "key": "timing_signal",
+      "value": "Issued an RFP for workflow software",
+      "source_uri": "https://banyan-health.example/tenders/2026-11",
+      "excerpt": "Request for proposal: workflow and approvals software, responses due January 2027.",
+      "observed_at": "2026-11-28",
+      "confidence": 0.8
+    },
+    {
+      "key": "budget_signal",
+      "value": "confirmed",
+      "source_uri": "https://banyan-health.example/tenders/2026-11",
+      "excerpt": "Budget for the workflow tender has been approved.",
+      "observed_at": "2026-11-28",
+      "confidence": 0.8
+    }
+  ]
+}

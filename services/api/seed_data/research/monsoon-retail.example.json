@@ -1,0 +1,30 @@
+{
+  "domain": "monsoon-retail.example",
+  "label": "SIMULATED — fictional prepared evidence for the local demo",
+  "facts": [
+    {
+      "key": "industry",
+      "value": "Retail",
+      "source_uri": "https://monsoon-retail.example/about",
+      "excerpt": "Monsoon Retail runs 85 stores.",
+      "observed_at": "2026-05-01",
+      "confidence": 0.85
+    },
+    {
+      "key": "employee_count",
+      "value": 1200,
+      "source_uri": "https://monsoon-retail.example/about",
+      "excerpt": "About 1,200 store and office staff.",
+      "observed_at": "2026-05-01",
+      "confidence": 0.7
+    },
+    {
+      "key": "timing_signal",
+      "value": "Announced a store-operations transformation programme",
+      "source_uri": "https://monsoon-retail.example/news/transform",
+      "excerpt": "Monsoon announced a store-operations transformation programme.",
+      "observed_at": "2025-09-12",
+      "confidence": 0.6
+    }
+  ]
+}

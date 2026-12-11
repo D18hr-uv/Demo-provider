@@ -1,0 +1,30 @@
+{
+  "domain": "granite-infra.example",
+  "label": "SIMULATED — fictional prepared evidence for the local demo",
+  "facts": [
+    {
+      "key": "industry",
+      "value": "Construction",
+      "source_uri": "https://granite-infra.example/about",
+      "excerpt": "Granite Infra Projects builds roads and bridges.",
+      "observed_at": "2026-03-03",
+      "confidence": 0.85
+    },
+    {
+      "key": "employee_count",
+      "value": 3000,
+      "source_uri": "https://granite-infra.example/about",
+      "excerpt": "3,000 engineers and site staff.",
+      "observed_at": "2026-03-03",
+      "confidence": 0.7
+    },
+    {
+      "key": "budget_signal",
+      "value": "none",
+      "source_uri": "https://granite-infra.example/investors/q3",
+      "excerpt": "Capital spending on software is frozen this year.",
+      "observed_at": "2026-10-30",
+      "confidence": 0.7
+    }
+  ]
+}

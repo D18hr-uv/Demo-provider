@@ -1,0 +1,30 @@
+{
+  "domain": "lotus-hospitality.example",
+  "label": "SIMULATED — fictional prepared evidence for the local demo",
+  "facts": [
+    {
+      "key": "industry",
+      "value": "Hospitality",
+      "source_uri": "https://lotus-hospitality.example/about",
+      "excerpt": "Lotus Hospitality operates 40 hotels.",
+      "observed_at": "2026-04-04",
+      "confidence": 0.85
+    },
+    {
+      "key": "employee_count",
+      "value": 8000,
+      "source_uri": "https://lotus-hospitality.example/about",
+      "excerpt": "8,000 employees across 40 hotels.",
+      "observed_at": "2026-04-04",
+      "confidence": 0.75
+    },
+    {
+      "key": "stated_need",
+      "value": "Looking to automate approvals across hotels",
+      "source_uri": "https://lotus-hospitality.example/careers/ops",
+      "excerpt": "Help us automate approvals across our hotels.",
+      "observed_at": "2026-11-02",
+      "confidence": 0.6
+    }
+  ]
+}

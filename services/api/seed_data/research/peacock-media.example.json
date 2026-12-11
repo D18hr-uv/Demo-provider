@@ -1,0 +1,30 @@
+{
+  "domain": "peacock-media.example",
+  "label": "SIMULATED — fictional prepared evidence for the local demo",
+  "facts": [
+    {
+      "key": "industry",
+      "value": "Media",
+      "source_uri": "https://peacock-media.example/about",
+      "excerpt": "Peacock Media publishes regional news.",
+      "observed_at": "2026-01-20",
+      "confidence": 0.85
+    },
+    {
+      "key": "employee_count",
+      "value": 60,
+      "source_uri": "https://peacock-media.example/about",
+      "excerpt": "A newsroom of 60.",
+      "observed_at": "2026-01-20",
+      "confidence": 0.7
+    },
+    {
+      "key": "budget_signal",
+      "value": "none",
+      "source_uri": "https://peacock-media.example/about",
+      "excerpt": "We are a lean, ad-supported newsroom.",
+      "observed_at": "2026-01-20",
+      "confidence": 0.5
+    }
+  ]
+}
