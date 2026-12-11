@@ -7,7 +7,7 @@ WEB_DIR   := apps/web
 API_PORT  ?= 8000
 WEB_PORT  ?= 3000
 
-.PHONY: help setup services dev-api dev-web migrate worker test test-api test-web lint format \
+.PHONY: help setup services dev-api dev-web migrate worker eval test test-api test-web lint format \
         reset reset-demo seed teardown check-secrets e2e
 
 help:
@@ -65,6 +65,9 @@ reset: ## Drop and recreate the dev database and local file storage, then migrat
 
 worker: ## Process any queued knowledge jobs (e.g. after a crash)
 	cd $(API_DIR) && uv run python -m app.modules.knowledge.worker
+
+eval: ## Run the qualification evaluation set and rewrite docs/reports/qualification-eval.md
+	cd $(API_DIR) && uv run python -m app.modules.qualification.evaluation
 
 seed: ## Load synthetic demo data (idempotent; login founder@example.test / local-demo-password)
 	cd $(API_DIR) && uv run python -m app.seeds.demo

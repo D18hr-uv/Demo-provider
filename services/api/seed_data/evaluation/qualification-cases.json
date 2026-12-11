@@ -1,0 +1,909 @@
+{
+  "description": "Labelled cases for the score engine (FICTIONAL). Expected results are set by hand from the ICP rules, never copied from engine output.",
+  "as_of": "2026-12-01",
+  "rule_version": 1,
+  "icp": {
+    "company_fit": {
+      "industries": [
+        "Logistics",
+        "Manufacturing",
+        "Healthcare",
+        "Retail"
+      ],
+      "countries": [
+        "IN"
+      ],
+      "employee_min": 50,
+      "employee_max": 500
+    },
+    "role": {
+      "title_keywords": [
+        "head of operations",
+        "COO",
+        "operations manager",
+        "VP finance",
+        "finance controller",
+        "procurement"
+      ]
+    },
+    "need": {
+      "keywords": [
+        "approval",
+        "workflow",
+        "spreadsheet",
+        "automation",
+        "dashboard"
+      ]
+    },
+    "timing": {
+      "window_days": 180
+    },
+    "exclusions": [
+      {
+        "field": "employee_count",
+        "op": "gt",
+        "value": 5000,
+        "reason": "Enterprise accounts go through a partner"
+      },
+      {
+        "field": "industry",
+        "op": "in",
+        "value": [
+          "Gambling",
+          "Tobacco"
+        ],
+        "reason": "Industries we do not serve"
+      }
+    ],
+    "qualify_threshold": 60
+  },
+  "cases": [
+    {
+      "id": "pos-full",
+      "label": "positive",
+      "expected": "qualified",
+      "note": "Every criterion matched",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Logistics"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 240
+        },
+        {
+          "key": "job_title",
+          "value": "Head of Operations"
+        },
+        {
+          "key": "stated_need",
+          "value": "Approvals run on spreadsheets"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Hiring an ops lead",
+          "observed_at": "2026-11-01"
+        },
+        {
+          "key": "budget_signal",
+          "value": "confirmed"
+        }
+      ]
+    },
+    {
+      "id": "pos-budget-likely",
+      "label": "positive",
+      "expected": "qualified",
+      "note": "Budget only likely",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Logistics"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 240
+        },
+        {
+          "key": "job_title",
+          "value": "Head of Operations"
+        },
+        {
+          "key": "stated_need",
+          "value": "Approvals run on spreadsheets"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Hiring an ops lead",
+          "observed_at": "2026-11-01"
+        },
+        {
+          "key": "budget_signal",
+          "value": "likely"
+        }
+      ]
+    },
+    {
+      "id": "pos-no-budget-evidence",
+      "label": "positive",
+      "expected": "qualified",
+      "note": "Strong fit, budget unknown",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Logistics"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 240
+        },
+        {
+          "key": "job_title",
+          "value": "Head of Operations"
+        },
+        {
+          "key": "stated_need",
+          "value": "Approvals run on spreadsheets"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Hiring an ops lead",
+          "observed_at": "2026-11-01"
+        }
+      ]
+    },
+    {
+      "id": "pos-no-timing-evidence",
+      "label": "positive",
+      "expected": "qualified",
+      "note": "Strong fit, timing unknown",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Logistics"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 240
+        },
+        {
+          "key": "job_title",
+          "value": "Head of Operations"
+        },
+        {
+          "key": "stated_need",
+          "value": "Approvals run on spreadsheets"
+        },
+        {
+          "key": "budget_signal",
+          "value": "confirmed"
+        }
+      ]
+    },
+    {
+      "id": "pos-manufacturing-coo",
+      "label": "positive",
+      "expected": "qualified",
+      "note": "",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Manufacturing"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 120
+        },
+        {
+          "key": "job_title",
+          "value": "COO"
+        },
+        {
+          "key": "stated_need",
+          "value": "Workflow automation for purchasing"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Evaluating tools this quarter",
+          "observed_at": "2026-10-20"
+        },
+        {
+          "key": "budget_signal",
+          "value": "likely"
+        }
+      ]
+    },
+    {
+      "id": "pos-healthcare-finance",
+      "label": "positive",
+      "expected": "qualified",
+      "note": "Timing and budget unknown",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Healthcare"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 420
+        },
+        {
+          "key": "job_title",
+          "value": "Finance Controller"
+        },
+        {
+          "key": "stated_need",
+          "value": "Wants a dashboard for approvals"
+        }
+      ]
+    },
+    {
+      "id": "pos-low-confidence",
+      "label": "positive",
+      "expected": "qualified",
+      "note": "All evidence at 0.5 confidence",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Logistics",
+          "confidence": 0.5
+        },
+        {
+          "key": "country",
+          "value": "IN",
+          "confidence": 0.5
+        },
+        {
+          "key": "employee_count",
+          "value": 240,
+          "confidence": 0.5
+        },
+        {
+          "key": "job_title",
+          "value": "Head of Operations",
+          "confidence": 0.5
+        },
+        {
+          "key": "stated_need",
+          "value": "Approvals run on spreadsheets",
+          "confidence": 0.5
+        },
+        {
+          "key": "timing_signal",
+          "value": "Hiring an ops lead",
+          "observed_at": "2026-11-01",
+          "confidence": 0.5
+        },
+        {
+          "key": "budget_signal",
+          "value": "confirmed",
+          "confidence": 0.5
+        }
+      ]
+    },
+    {
+      "id": "pos-verified-beats-rejected",
+      "label": "positive",
+      "expected": "qualified",
+      "note": "Rejected fact ignored",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Construction",
+          "status": "rejected",
+          "confidence": 0.95
+        },
+        {
+          "key": "industry",
+          "value": "Logistics",
+          "status": "verified",
+          "confidence": 0.6
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 240
+        },
+        {
+          "key": "job_title",
+          "value": "Head of Operations"
+        },
+        {
+          "key": "stated_need",
+          "value": "Approvals run on spreadsheets"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Hiring an ops lead",
+          "observed_at": "2026-11-01"
+        },
+        {
+          "key": "budget_signal",
+          "value": "confirmed"
+        }
+      ]
+    },
+    {
+      "id": "pos-size-unknown",
+      "label": "positive",
+      "expected": "qualified",
+      "note": "Size exclusion unchecked, not failed",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Logistics"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "job_title",
+          "value": "Head of Operations"
+        },
+        {
+          "key": "stated_need",
+          "value": "Approvals run on spreadsheets"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Hiring an ops lead",
+          "observed_at": "2026-11-01"
+        },
+        {
+          "key": "budget_signal",
+          "value": "confirmed"
+        }
+      ]
+    },
+    {
+      "id": "neg-construction",
+      "label": "negative",
+      "expected": "not_qualified",
+      "note": "",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Construction"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 3000
+        },
+        {
+          "key": "job_title",
+          "value": "Site Engineer"
+        },
+        {
+          "key": "stated_need",
+          "value": "Concrete pricing"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Old announcement",
+          "observed_at": "2025-01-01"
+        },
+        {
+          "key": "budget_signal",
+          "value": "none"
+        }
+      ]
+    },
+    {
+      "id": "neg-media-journalist",
+      "label": "negative",
+      "expected": "not_qualified",
+      "note": "",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Media"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 60
+        },
+        {
+          "key": "job_title",
+          "value": "Journalist"
+        },
+        {
+          "key": "stated_need",
+          "value": "Content distribution"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Old announcement",
+          "observed_at": "2025-01-01"
+        },
+        {
+          "key": "budget_signal",
+          "value": "none"
+        }
+      ]
+    },
+    {
+      "id": "neg-retail-wrong-role",
+      "label": "negative",
+      "expected": "not_qualified",
+      "note": "Right company, nothing else",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Retail"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 200
+        },
+        {
+          "key": "job_title",
+          "value": "Store associate"
+        },
+        {
+          "key": "stated_need",
+          "value": "Uniform supplier"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Old announcement",
+          "observed_at": "2025-01-01"
+        },
+        {
+          "key": "budget_signal",
+          "value": "none"
+        }
+      ]
+    },
+    {
+      "id": "neg-abroad-intern",
+      "label": "negative",
+      "expected": "not_qualified",
+      "note": "",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Logistics"
+        },
+        {
+          "key": "country",
+          "value": "US"
+        },
+        {
+          "key": "employee_count",
+          "value": 1000
+        },
+        {
+          "key": "job_title",
+          "value": "Intern"
+        },
+        {
+          "key": "stated_need",
+          "value": "Internship credit"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Old announcement",
+          "observed_at": "2025-01-01"
+        },
+        {
+          "key": "budget_signal",
+          "value": "none"
+        }
+      ]
+    },
+    {
+      "id": "neg-good-company-no-need",
+      "label": "negative",
+      "expected": "not_qualified",
+      "note": "",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Logistics"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 240
+        },
+        {
+          "key": "job_title",
+          "value": "Receptionist"
+        },
+        {
+          "key": "stated_need",
+          "value": "Office plants"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Old announcement",
+          "observed_at": "2025-01-01"
+        },
+        {
+          "key": "budget_signal",
+          "value": "none"
+        }
+      ]
+    },
+    {
+      "id": "miss-title-only",
+      "label": "missing",
+      "expected": "needs_research",
+      "note": "",
+      "facts": [
+        {
+          "key": "job_title",
+          "value": "Head of Operations"
+        }
+      ]
+    },
+    {
+      "id": "miss-nothing",
+      "label": "missing",
+      "expected": "needs_research",
+      "note": "No evidence at all",
+      "facts": []
+    },
+    {
+      "id": "miss-company-partial",
+      "label": "missing",
+      "expected": "needs_research",
+      "note": "",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Logistics"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        }
+      ]
+    },
+    {
+      "id": "miss-need-only",
+      "label": "missing",
+      "expected": "needs_research",
+      "note": "",
+      "facts": [
+        {
+          "key": "stated_need",
+          "value": "Approval workflow pain"
+        }
+      ]
+    },
+    {
+      "id": "miss-all-expired",
+      "label": "missing",
+      "expected": "needs_research",
+      "note": "Expired evidence is treated as missing",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Logistics",
+          "expires_at": "2026-11-01T00:00:00+00:00"
+        },
+        {
+          "key": "country",
+          "value": "IN",
+          "expires_at": "2026-11-01T00:00:00+00:00"
+        },
+        {
+          "key": "employee_count",
+          "value": 240,
+          "expires_at": "2026-11-01T00:00:00+00:00"
+        },
+        {
+          "key": "job_title",
+          "value": "Head of Operations",
+          "expires_at": "2026-11-01T00:00:00+00:00"
+        },
+        {
+          "key": "stated_need",
+          "value": "Approvals run on spreadsheets",
+          "expires_at": "2026-11-01T00:00:00+00:00"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Hiring an ops lead",
+          "observed_at": "2026-11-01",
+          "expires_at": "2026-11-01T00:00:00+00:00"
+        },
+        {
+          "key": "budget_signal",
+          "value": "confirmed",
+          "expires_at": "2026-11-01T00:00:00+00:00"
+        }
+      ]
+    },
+    {
+      "id": "miss-all-rejected",
+      "label": "missing",
+      "expected": "needs_research",
+      "note": "Rejected evidence is treated as missing",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Logistics",
+          "status": "rejected"
+        },
+        {
+          "key": "country",
+          "value": "IN",
+          "status": "rejected"
+        },
+        {
+          "key": "employee_count",
+          "value": 240,
+          "status": "rejected"
+        },
+        {
+          "key": "job_title",
+          "value": "Head of Operations",
+          "status": "rejected"
+        },
+        {
+          "key": "stated_need",
+          "value": "Approvals run on spreadsheets",
+          "status": "rejected"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Hiring an ops lead",
+          "observed_at": "2026-11-01",
+          "status": "rejected"
+        },
+        {
+          "key": "budget_signal",
+          "value": "confirmed",
+          "status": "rejected"
+        }
+      ]
+    },
+    {
+      "id": "miss-weak-company",
+      "label": "missing",
+      "expected": "needs_research",
+      "note": "Some negatives, but enough unknown to still qualify",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Construction"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "job_title",
+          "value": "Site Engineer"
+        }
+      ]
+    },
+    {
+      "id": "exc-too-large",
+      "label": "excluded",
+      "expected": "excluded",
+      "note": "Enterprise over 5,000 staff",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Logistics"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 8000
+        },
+        {
+          "key": "job_title",
+          "value": "Head of Operations"
+        },
+        {
+          "key": "stated_need",
+          "value": "Approvals run on spreadsheets"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Hiring an ops lead",
+          "observed_at": "2026-11-01"
+        },
+        {
+          "key": "budget_signal",
+          "value": "confirmed"
+        }
+      ]
+    },
+    {
+      "id": "exc-gambling",
+      "label": "excluded",
+      "expected": "excluded",
+      "note": "",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Gambling"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 240
+        },
+        {
+          "key": "job_title",
+          "value": "Head of Operations"
+        },
+        {
+          "key": "stated_need",
+          "value": "Approvals run on spreadsheets"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Hiring an ops lead",
+          "observed_at": "2026-11-01"
+        },
+        {
+          "key": "budget_signal",
+          "value": "confirmed"
+        }
+      ]
+    },
+    {
+      "id": "exc-tobacco-case",
+      "label": "excluded",
+      "expected": "excluded",
+      "note": "Case-insensitive",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "tobacco"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 240
+        },
+        {
+          "key": "job_title",
+          "value": "Head of Operations"
+        },
+        {
+          "key": "stated_need",
+          "value": "Approvals run on spreadsheets"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Hiring an ops lead",
+          "observed_at": "2026-11-01"
+        },
+        {
+          "key": "budget_signal",
+          "value": "confirmed"
+        }
+      ]
+    },
+    {
+      "id": "stale-otherwise-strong",
+      "label": "stale",
+      "expected": "qualified",
+      "note": "Stale timing loses its points only",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Logistics"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 240
+        },
+        {
+          "key": "job_title",
+          "value": "Head of Operations"
+        },
+        {
+          "key": "stated_need",
+          "value": "Approvals run on spreadsheets"
+        },
+        {
+          "key": "budget_signal",
+          "value": "confirmed"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Old announcement",
+          "observed_at": "2025-01-01"
+        }
+      ]
+    },
+    {
+      "id": "stale-and-weak",
+      "label": "stale",
+      "expected": "not_qualified",
+      "note": "Budget unknown but cannot reach threshold",
+      "facts": [
+        {
+          "key": "industry",
+          "value": "Logistics"
+        },
+        {
+          "key": "country",
+          "value": "IN"
+        },
+        {
+          "key": "employee_count",
+          "value": 240
+        },
+        {
+          "key": "job_title",
+          "value": "Head of Operations"
+        },
+        {
+          "key": "stated_need",
+          "value": "Office plants"
+        },
+        {
+          "key": "timing_signal",
+          "value": "Old announcement",
+          "observed_at": "2025-01-01"
+        }
+      ]
+    }
+  ]
+}
