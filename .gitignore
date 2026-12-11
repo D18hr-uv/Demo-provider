@@ -1,1 +1,26 @@
+# local workflow scratch
 .superpowers/
+# secrets / env
+.env
+.env.*
+!.env.example
+# python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage*
+htmlcov/
+# node
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+# local data
+storage/
+*.dump
+.DS_Store
