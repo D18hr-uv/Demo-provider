@@ -1,0 +1,140 @@
+.page {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+.narrow {
+  max-width: 420px;
+  margin: 64px auto;
+  padding: 0 24px;
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+.h1 {
+  font-size: 1.6rem;
+  margin: 0 0 4px;
+}
+.muted {
+  color: var(--muted);
+  margin: 0 0 20px;
+}
+.form {
+  display: grid;
+  gap: 14px;
+}
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 640px) {
+  .grid2 {
+    grid-template-columns: 1fr;
+  }
+}
+.field {
+  display: grid;
+  gap: 4px;
+}
+.label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.input {
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+}
+.input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+.hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.fieldError {
+  font-size: 0.85rem;
+  color: var(--bad);
+}
+.alert {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+.row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.spacer {
+  flex: 1;
+}
+.button {
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--fg);
+  color: var(--bg);
+  cursor: pointer;
+  text-decoration: none;
+}
+.button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.secondary {
+  background: transparent;
+  color: var(--fg);
+  border-color: var(--border);
+}
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.list li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.list li:last-child {
+  border-bottom: none;
+}
+.link {
+  color: inherit;
+  font-weight: 600;
+}
+.header {
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+.headerInner {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 10px 24px;
+}
+.nav a {
+  color: var(--fg);
+  text-decoration: none;
+  font-weight: 600;
+}

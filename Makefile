@@ -8,7 +8,7 @@ API_PORT  ?= 8000
 WEB_PORT  ?= 3000
 
 .PHONY: help setup services dev-api dev-web migrate test test-api test-web lint format \
-        reset reset-demo seed teardown check-secrets
+        reset reset-demo seed teardown check-secrets e2e
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -44,6 +44,9 @@ test-api:
 
 test-web:
 	cd $(WEB_DIR) && npm test
+
+e2e: ## Browser end-to-end tests (own API :8100 + web :3100 on the test DB)
+	cd $(WEB_DIR) && npm run e2e
 
 lint: ## Lint, format-check and type-check everything
 	cd $(API_DIR) && uv run ruff check . && uv run ruff format --check . && uv run mypy app
