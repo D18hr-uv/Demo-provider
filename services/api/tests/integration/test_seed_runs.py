@@ -51,7 +51,7 @@ def test_seed_runs_once(clean_db: Engine, monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_reseed_adds_missing_seed_grants(clean_db: Engine) -> None:
-    """An older seed (P2-P5) gave Owen and Dev no lead.read; re-seeding grants it, keeps the rest."""
+    """Older seeds gave Owen and Dev no lead.read; re-seeding grants it and keeps the rest."""
     with Session(clean_db) as db, db.begin():
         seed_demo(db)
     with clean_db.begin() as conn:
@@ -61,9 +61,12 @@ def test_reseed_adds_missing_seed_grants(clean_db: Engine) -> None:
         )  # fmt: skip
     with Session(clean_db) as db, db.begin():
         seed_demo(db)
-    rows = _q(clean_db, "SELECT a.name, array_agg(g.tool_name ORDER BY g.tool_name) FROM agents a "
-                        "JOIN agent_tool_grants g ON g.agent_id = a.id "
-                        "WHERE a.name IN ('Owen — Outreach', 'Dev — Follow-up') GROUP BY 1 ORDER BY 1")  # fmt: skip
+    sql = (
+        "SELECT a.name, array_agg(g.tool_name ORDER BY g.tool_name) FROM agents a "
+        "JOIN agent_tool_grants g ON g.agent_id = a.id "
+        "WHERE a.name IN ('Owen — Outreach', 'Dev — Follow-up') GROUP BY 1 ORDER BY 1"
+    )
+    rows = _q(clean_db, sql)
     assert rows == [
         ("Dev — Follow-up", ["crm.note.create", "knowledge.search", "lead.read"]),
         ("Owen — Outreach", ["email.send", "knowledge.search", "lead.read"]),
