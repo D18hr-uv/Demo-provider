@@ -86,5 +86,62 @@
       "rights_basis": "owned"
     }
   ],
-  "leads": "northstar.csv"
+  "leads": "northstar.csv",
+  "icp": {
+    "name": "Operations leaders at mid-size Indian companies",
+    "company_fit": {
+      "industries": [
+        "Logistics",
+        "Healthcare",
+        "Manufacturing",
+        "Retail",
+        "Financial Services"
+      ],
+      "countries": [
+        "IN"
+      ],
+      "employee_min": 50,
+      "employee_max": 500
+    },
+    "role": {
+      "title_keywords": [
+        "head of operations",
+        "COO",
+        "operations manager",
+        "VP finance",
+        "finance controller",
+        "procurement"
+      ]
+    },
+    "need": {
+      "keywords": [
+        "approval",
+        "workflow",
+        "spreadsheet",
+        "automation",
+        "dashboard"
+      ]
+    },
+    "timing": {
+      "window_days": 180
+    },
+    "exclusions": [
+      {
+        "field": "employee_count",
+        "op": "gt",
+        "value": 5000,
+        "reason": "Enterprise accounts go through a partner"
+      },
+      {
+        "field": "industry",
+        "op": "in",
+        "value": [
+          "Gambling",
+          "Tobacco"
+        ],
+        "reason": "Industries we do not serve"
+      }
+    ],
+    "qualify_threshold": 60
+  }
 }

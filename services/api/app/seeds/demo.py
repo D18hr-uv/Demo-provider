@@ -34,8 +34,8 @@ SEED_PASSWORD = "local-demo-password"
 SEED_DIR = Path(__file__).resolve().parents[2] / "seed_data" / "businesses"
 KNOWLEDGE_DIR = SEED_DIR.parent / "knowledge"
 LEADS_DIR = SEED_DIR.parent / "leads"
-# Demo pipeline progress applied to freshly imported seed leads, in file order.
-SEED_STAGE_PLAN = ("researched", "researched", "researched", "qualified", "qualified", "contacted")
+# P5: how many of each tenant's seed leads (in import order) are researched and scored.
+SEED_QUALIFY = 12
 
 
 @dataclass(frozen=True)
@@ -204,8 +204,6 @@ def seed_leads(engine: Engine) -> int:
     """
     import hashlib
 
-    from app.modules.crm import service as crm
-    from app.modules.crm.schemas import LeadUpdate
     from app.modules.lead_imports import service as imports
     from app.modules.lead_imports.models import LeadImport
     from app.modules.tenants.dependencies import TenantContext
@@ -241,10 +239,63 @@ def seed_leads(engine: Engine) -> int:
                 imports.decide_row(db, ctx, imp.id, row.row_no, "skip")
             result = imports.commit(db, ctx, preview.id)
             created += result.summary.get("created", 0)
-            rows = imports.list_rows(db, tenant_id, imp.id, "new", len(SEED_STAGE_PLAN), 0)
-            for row, stage in zip(rows, SEED_STAGE_PLAN, strict=False):
-                if row.lead_id is not None:
-                    crm.update_lead(db, ctx, row.lead_id, LeadUpdate(stage_code=stage))
+    return created
+
+
+def seed_qualification(engine: Engine) -> int:
+    """P5: save each business's ICP, then research and score its first seed leads.
+
+    Idempotent: an existing active ICP is kept and already-scored leads are skipped. The first
+    qualified lead per tenant is moved on to Contacted so the pipeline shows later stages.
+    Returns the number of scores created.
+    """
+    from app.modules.crm import service as crm
+    from app.modules.crm.models import Lead, PipelineStage
+    from app.modules.qualification import service as qualification
+    from app.modules.qualification.rules import IcpSave
+    from app.modules.research import service as research
+    from app.modules.tenants.dependencies import TenantContext
+
+    created = 0
+    with Session(engine) as db, db.begin():
+        user = _seed_user(db)
+        for path in sorted(SEED_DIR.glob("*.json")):
+            spec = json.loads(path.read_text())
+            tenant_id = _seed_tenant_id(db, user.id, spec["tenant"]["name"])
+            if tenant_id is None or not spec.get("icp"):
+                continue
+            business_id = db.scalar(
+                select(BusinessProfile.id).where(
+                    BusinessProfile.tenant_id == tenant_id,
+                    BusinessProfile.display_name == spec["business"]["display_name"],
+                )
+            )
+            if business_id is None:
+                continue
+            ctx = TenantContext(tenant_id=tenant_id, user_id=user.id, role="owner")
+            if qualification.active_icp(db, tenant_id, business_id) is None:
+                qualification.save_icp(db, ctx, business_id, IcpSave(**spec["icp"]))
+            leads = db.scalars(
+                select(Lead)
+                .where(Lead.tenant_id == tenant_id, Lead.business_id == business_id)
+                .order_by(Lead.created_at, Lead.source_ref, Lead.id)
+                .limit(SEED_QUALIFY)
+            ).all()
+            for lead in leads:
+                if lead.latest_score_id is not None:
+                    continue
+                research.run_research(db, ctx, lead.id)
+                _, made = qualification.qualify(db, ctx, lead.id)
+                created += int(made)
+            contacted = db.scalar(
+                select(Lead.id)
+                .join(PipelineStage, PipelineStage.id == Lead.stage_id)
+                .where(Lead.tenant_id == tenant_id, PipelineStage.code == "contacted")
+                .limit(1)
+            )
+            first = next((lead for lead in leads if lead.qualification == "qualified"), None)
+            if contacted is None and first is not None:
+                crm.move_stage(db, tenant_id, first, "contacted", user.id)
     return created
 
 
@@ -260,10 +311,11 @@ def main() -> None:
         result = seed_demo(db)
     docs = seed_knowledge(engine, ObjectStore(settings.storage_dir))
     leads = seed_leads(engine)
+    scores = seed_qualification(engine)
     engine.dispose()
     print(
         f"seed: created={result.created} existing={result.existing} documents={docs} "
-        f"leads={leads} "
+        f"leads={leads} scores={scores} "
         f"(login {SEED_EMAIL})"
     )
 

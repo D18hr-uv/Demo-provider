@@ -49,20 +49,6 @@ def test_seed_leads_once_with_provenance_and_pipeline(clean_db: Engine) -> None:
             ).scalar()
             == 0
         )
-        stages = dict(
-            conn.execute(
-                text(
-                    "SELECT p.code, count(*) FROM leads l "
-                    "JOIN pipeline_stages p ON p.id = l.stage_id "
-                    "GROUP BY p.code"
-                )
-            ).all()
-        )
-        assert stages.get("qualified", 0) > 0 and stages.get("researched", 0) > 0
-        moved = conn.execute(
-            text("SELECT count(*) FROM activities WHERE activity_type = 'lead.stage_changed'")
-        ).scalar()
-        assert moved == sum(v for k, v in stages.items() if k != "new")
 
 
 def test_mixed_100_dry_run_matches_expected_report(clean_db: Engine) -> None:

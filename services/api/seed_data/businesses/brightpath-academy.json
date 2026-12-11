@@ -78,5 +78,34 @@
       "rights_basis": "owned"
     }
   ],
-  "leads": "brightpath.csv"
+  "leads": "brightpath.csv",
+  "icp": {
+    "name": "Working professionals ready to upskill",
+    "weights": {
+      "company_fit": 0,
+      "need": 40,
+      "role": 35,
+      "timing": 0,
+      "commercial": 20,
+      "data_confidence": 5
+    },
+    "role": {
+      "title_keywords": [
+        "analyst",
+        "associate",
+        "executive",
+        "accountant"
+      ]
+    },
+    "need": {
+      "keywords": [
+        "batch",
+        "course",
+        "upskill",
+        "data"
+      ]
+    },
+    "exclusions": [],
+    "qualify_threshold": 55
+  }
 }

@@ -457,24 +457,35 @@ def _require_member(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> st
     return str(row[0])
 
 
+def move_stage(
+    db: Session, tenant_id: uuid.UUID, lead: Lead, code: str, actor_id: uuid.UUID | None
+) -> bool:
+    """Move a lead to another stage and record it on the timeline (FR-CRM-003)."""
+    new_stage = stage_by_code(db, tenant_id, code)
+    old_stage = lead.stage
+    if new_stage.id == old_stage.id:
+        return False
+    lead.stage_id = new_stage.id
+    record_activity(
+        db,
+        tenant_id,
+        "lead",
+        lead.id,
+        "lead.stage_changed",
+        actor_id,
+        f"Stage changed from {old_stage.label} to {new_stage.label}",
+        details={"from": old_stage.code, "to": new_stage.code},
+    )
+    db.flush()
+    db.expire(lead, ["stage"])
+    return True
+
+
 def update_lead(db: Session, ctx: TenantContext, lead_id: uuid.UUID, body: LeadUpdate) -> LeadOut:
     lead = require_lead(db, ctx.tenant_id, lead_id, for_update=True)
     fields = body.model_fields_set
     if "stage_code" in fields and body.stage_code is not None:
-        new_stage = stage_by_code(db, ctx.tenant_id, body.stage_code)
-        old_stage = lead.stage
-        if new_stage.id != old_stage.id:
-            lead.stage_id = new_stage.id
-            record_activity(
-                db,
-                ctx.tenant_id,
-                "lead",
-                lead.id,
-                "lead.stage_changed",
-                ctx.user_id,
-                f"Stage changed from {old_stage.label} to {new_stage.label}",
-                details={"from": old_stage.code, "to": new_stage.code},
-            )
+        move_stage(db, ctx.tenant_id, lead, body.stage_code, ctx.user_id)
     if "owner_id" in fields and body.owner_id != lead.owner_id:
         previous = lead.owner_id
         name = "nobody"

@@ -288,7 +288,7 @@ def qualify(db: Session, ctx: TenantContext, lead_id: uuid.UUID) -> tuple[ScoreO
     lead.latest_score_id = row.id
     lead.qualification = row.result
     if row.result == "qualified" and lead.stage.code in ("new", "researched"):
-        lead.stage_id = crm.stage_by_code(db, ctx.tenant_id, "qualified").id
+        crm.move_stage(db, ctx.tenant_id, lead, "qualified", ctx.user_id)
     crm.record_activity(
         db,
         ctx.tenant_id,
@@ -372,7 +372,7 @@ def override(
     )
     lead.qualification = body.result
     if body.result == "qualified" and lead.stage.code in ("new", "researched"):
-        lead.stage_id = crm.stage_by_code(db, ctx.tenant_id, "qualified").id
+        crm.move_stage(db, ctx.tenant_id, lead, "qualified", ctx.user_id)
     crm.record_activity(
         db,
         ctx.tenant_id,

@@ -190,3 +190,12 @@ def test_cross_tenant_qualify_is_404(api, fixtures_dir) -> None:  # type: ignore
     hb = {"X-Tenant-ID": create_tenant(o, "B")["id"]}
     assert _qualify(o, hb, lead["id"]).status_code == 404
     assert o.get(f"/api/v1/leads/{lead['id']}/scores", headers=hb).status_code == 404
+
+
+def test_automatic_stage_moves_are_recorded_as_stage_changes(api, fixtures_dir) -> None:  # type: ignore[no-untyped-def]
+    c, h, _, lead, _ = _setup(api)
+    c.post(f"/api/v1/leads/{lead['id']}/research", headers=h)
+    _qualify(c, h, lead["id"])
+    tl = c.get(f"/api/v1/leads/{lead['id']}/timeline", headers=h).json()["data"]
+    moves = [a["details"] for a in tl if a["activity_type"] == "lead.stage_changed"]
+    assert moves == [{"from": "new", "to": "researched"}, {"from": "researched", "to": "qualified"}]

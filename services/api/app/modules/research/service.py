@@ -145,7 +145,7 @@ def run_research(db: Session, ctx: TenantContext, lead_id: uuid.UUID) -> Researc
     run.finished_at = datetime.now(UTC)
     facts = sum(r.facts for r in ok)
     if ok and lead.stage.code == "new":
-        lead.stage_id = crm.stage_by_code(db, ctx.tenant_id, "researched").id
+        crm.move_stage(db, ctx.tenant_id, lead, "researched", ctx.user_id)
     crm.record_activity(
         db,
         ctx.tenant_id,
