@@ -1,4 +1,4 @@
-"""FR-LEAD-008 ICP rules: weights, criteria and explicit hard exclusions over the fact vocabulary."""
+"""FR-LEAD-008 ICP rules: weights, criteria and explicit hard exclusions (fact vocabulary only)."""
 
 from typing import Annotated, Literal
 
