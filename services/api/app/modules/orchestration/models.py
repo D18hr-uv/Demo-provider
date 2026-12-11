@@ -173,3 +173,60 @@ class AgentRunStep(IdMixin, Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class ToolExecution(IdMixin, Base):
+    """One executed tool call. The idempotency key (run:position) makes re-execution impossible."""
+
+    __tablename__ = "tool_executions"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "idempotency_key", name="uq_tool_executions_key"),
+        ForeignKeyConstraint(
+            ["run_id", "tenant_id"],
+            ["agent_runs.id", "agent_runs.tenant_id"],
+            name="fk_tool_executions_run_tenant",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("status IN ('started', 'succeeded', 'failed')", name="status_valid"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    tool_name: Mapped[str] = mapped_column(Text, nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(Text, nullable=False)
+    input_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    output_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="started")
+    provider_mode: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SimulatedMessage(IdMixin, Base):
+    """What a SIMULATED provider "sent". Nothing leaves the machine; labelled in every view."""
+
+    __tablename__ = "simulated_outbox"
+    __table_args__ = (
+        UniqueConstraint("execution_id", name="uq_simulated_outbox_execution"),
+        CheckConstraint("channel IN ('email', 'meeting')", name="channel_valid"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    execution_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tool_executions.id", ondelete="CASCADE"), nullable=False
+    )
+    lead_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
+    channel: Mapped[str] = mapped_column(Text, nullable=False)
+    recipient: Mapped[str] = mapped_column(Text, nullable=False)
+    subject: Mapped[str] = mapped_column(Text, nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

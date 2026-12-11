@@ -103,13 +103,14 @@ def record_activity(
     summary: str,
     ref_id: uuid.UUID | None = None,
     details: dict[str, Any] | None = None,
+    actor_type: str | None = None,
 ) -> Activity:
     activity = Activity(
         tenant_id=tenant_id,
         entity_type=entity_type,
         entity_id=entity_id,
         activity_type=activity_type,
-        actor_type="user" if actor_id else "system",
+        actor_type=actor_type or ("user" if actor_id else "system"),
         actor_id=actor_id,
         summary=summary,
         ref_id=ref_id,

@@ -43,6 +43,7 @@ class PolicyDecision(IdMixin, Base):
     reason_codes: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
     policy_version: Mapped[str] = mapped_column(Text, nullable=False)
     inputs_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
     actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

@@ -14,7 +14,11 @@ from app.modules.tools.manifest import get_tool
 
 
 def evaluate_action(
-    db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data: EvaluateIn
+    db: Session,
+    tenant_id: uuid.UUID,
+    user_id: uuid.UUID | None,
+    data: EvaluateIn,
+    run_id: uuid.UUID | None = None,
 ) -> EvaluateOut:
     agent = require_agent(db, tenant_id, data.agent_id)  # 404 before anything is recorded
     tool = get_tool(data.tool_name)
@@ -40,6 +44,7 @@ def evaluate_action(
         policy_version=decision.policy_version,
         inputs_hash=inputs.inputs_hash(),
         actor_user_id=user_id,
+        run_id=run_id,
     )
     db.add(row)
     db.flush()

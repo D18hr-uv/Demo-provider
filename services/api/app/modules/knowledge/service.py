@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -204,11 +205,9 @@ def search(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data: SearchIn
                 403,
                 [{"code": c, "field": "agent_id", "message": c} for c in decision.reason_codes],
             )
-        if agent.business_id is not None:
-            business_ids = [agent.business_id]
-        if agent.knowledge_scope:
-            # Only source IDs restrict; other entries match nothing (least privilege, no 500).
-            source_ids = [sid for s in agent.knowledge_scope if (sid := _as_uuid(s)) is not None]
+        agent_business_ids, source_ids = _agent_scope(agent)
+        if agent_business_ids is not None:
+            business_ids = agent_business_ids
     if business_ids is None:
         business_ids_for_facts = [b.id for b in business_repository.list_for_tenant(db, tenant_id)]
     else:
@@ -220,6 +219,29 @@ def search(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data: SearchIn
         business_ids=business_ids,
         source_ids=source_ids,
         fact_business_ids=business_ids_for_facts,
+    )
+
+
+def _agent_scope(agent: Any) -> tuple[list[uuid.UUID] | None, list[uuid.UUID] | None]:
+    business_ids = [agent.business_id] if agent.business_id is not None else None
+    source_ids = None
+    if agent.knowledge_scope:
+        # Only source IDs restrict; other entries match nothing (least privilege, no 500).
+        source_ids = [sid for s in agent.knowledge_scope if (sid := _as_uuid(s)) is not None]
+    return business_ids, source_ids
+
+
+def search_as_agent(db: Session, tenant_id: uuid.UUID, agent: Any, query: str) -> SearchResult:
+    """Agent-scoped search for the runner, which has already recorded the policy decision."""
+    business_ids, source_ids = _agent_scope(agent)
+    fact_ids = business_ids or [b.id for b in business_repository.list_for_tenant(db, tenant_id)]
+    return retrieval.search(
+        db,
+        tenant_id,
+        query,
+        business_ids=business_ids,
+        source_ids=source_ids,
+        fact_business_ids=fact_ids,
     )
 
 
