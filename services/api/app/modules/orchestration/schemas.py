@@ -53,3 +53,8 @@ class RejectIn(BaseModel):
 
 class ReviseIn(BaseModel):
     changes: dict[str, Any]
+
+
+class EmergencyStopIn(BaseModel):
+    active: bool
+    reason: str

@@ -47,6 +47,9 @@ def start_run(db: Session, ctx: TenantContext, agent_id: uuid.UUID, lead_id: uui
     lead = crm.require_lead(db, ctx.tenant_id, lead_id)
     if agent.status != "active":
         raise AppError("AGENT_NOT_ACTIVE", "Activate this agent before running it.", 409)
+    from app.modules.orchestration.controls import require_not_stopped
+
+    require_not_stopped(db, ctx.tenant_id)
     run = AgentRun(
         tenant_id=ctx.tenant_id,
         agent_id=agent.id,

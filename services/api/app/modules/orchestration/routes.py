@@ -5,8 +5,14 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request
 
 from app.core.envelope import ok
 from app.modules.identity.dependencies import DbDep
-from app.modules.orchestration import approvals, service
-from app.modules.orchestration.schemas import ApproveIn, RejectIn, ReviseIn, RunStart
+from app.modules.orchestration import approvals, controls, service
+from app.modules.orchestration.schemas import (
+    ApproveIn,
+    EmergencyStopIn,
+    RejectIn,
+    ReviseIn,
+    RunStart,
+)
 from app.modules.tenants.dependencies import TenantContext, require_permission
 
 router = APIRouter(tags=["orchestration"])
@@ -14,6 +20,9 @@ Reader = Annotated[TenantContext, Depends(require_permission("agent.read"))]
 Runner = Annotated[TenantContext, Depends(require_permission("agent.run"))]
 ApprovalReader = Annotated[TenantContext, Depends(require_permission("approval.read"))]
 Approver = Annotated[TenantContext, Depends(require_permission("approval.decide"))]
+Controller = Annotated[TenantContext, Depends(require_permission("agent.control"))]
+GovReader = Annotated[TenantContext, Depends(require_permission("governance.read"))]
+Stopper = Annotated[TenantContext, Depends(require_permission("governance.emergency_stop"))]
 
 
 def kick_worker(request: Request, background: BackgroundTasks) -> None:
@@ -100,3 +109,35 @@ def reject(
 @router.post("/approvals/{approval_id}/revise", status_code=201)
 def revise(approval_id: uuid.UUID, body: ReviseIn, ctx: Approver, db: DbDep) -> dict[str, Any]:
     return ok(approvals.revise(db, ctx, approval_id, body.changes))
+
+
+@router.post("/agent-runs/{run_id}/pause")
+def pause(run_id: uuid.UUID, ctx: Controller, db: DbDep) -> dict[str, Any]:
+    run = controls.pause_run(db, ctx.tenant_id, run_id)
+    return ok(service.run_out(db, run).model_dump(mode="json"))
+
+
+@router.post("/agent-runs/{run_id}/resume")
+def resume(
+    run_id: uuid.UUID, request: Request, background: BackgroundTasks, ctx: Controller, db: DbDep
+) -> dict[str, Any]:
+    run = controls.resume_run(db, ctx.tenant_id, run_id)
+    out = service.run_out(db, run)
+    kick_worker(request, background)
+    return ok(out.model_dump(mode="json"))
+
+
+@router.post("/agent-runs/{run_id}/cancel")
+def cancel(run_id: uuid.UUID, ctx: Controller, db: DbDep) -> dict[str, Any]:
+    run = controls.cancel_run(db, ctx.tenant_id, run_id)
+    return ok(service.run_out(db, run).model_dump(mode="json"))
+
+
+@router.get("/governance/emergency-stop")
+def get_stop(ctx: GovReader, db: DbDep) -> dict[str, Any]:
+    return ok(controls.stop_state(db, ctx.tenant_id))
+
+
+@router.post("/governance/emergency-stop")
+def set_stop(body: EmergencyStopIn, ctx: Stopper, db: DbDep) -> dict[str, Any]:
+    return ok(controls.set_stop(db, ctx.tenant_id, ctx.user_id, body.active, body.reason))

@@ -20,7 +20,7 @@ from app.modules.businesses.models import BusinessProfile
 from app.modules.crm import service as crm
 from app.modules.governance.schemas import EvaluateIn
 from app.modules.governance.service import evaluate_action
-from app.modules.orchestration import approvals, executors, planner
+from app.modules.orchestration import approvals, controls, executors, planner
 from app.modules.orchestration.models import TERMINAL, AgentRun, ToolExecution
 from app.modules.orchestration.service import add_step
 from app.modules.orchestration.tasks import utcnow
@@ -166,6 +166,12 @@ def _gate_approval(
 def _on_deny(
     db: Session, run: AgentRun, call: dict[str, Any], decision: Any, now: datetime
 ) -> None:
+    if "KILL_SWITCH" in decision.reason_codes:
+        # The emergency stop is a pause, not a failure: a person resumes once it is lifted.
+        controls.pause(
+            db, run, "emergency_stop", f"Paused before {call['tool_name']}: emergency stop is on."
+        )
+        raise _Stop
     add_step(
         db,
         run,
@@ -183,14 +189,10 @@ def _step(db: Session, run_id: uuid.UUID, now: datetime) -> None:
     if run is None or run.status in TERMINAL:
         raise _Stop
     if run.status == "queued":
-        resumed = run.started_at is not None
-        run.status, run.started_at = "running", run.started_at or now
-        add_step(
-            db,
-            run,
-            "resumed" if resumed else "started",
-            "Run resumed." if resumed else "Run started.",
-        )
+        if run.started_at is None:
+            run.started_at = now
+            add_step(db, run, "started", "Run started.")
+        run.status = "running"
     if run.status != "running":
         raise _Stop
     agent = db.scalar(select(Agent).where(Agent.id == run.agent_id))
