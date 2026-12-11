@@ -71,3 +71,17 @@ def register(client, email: str = "owner@example.test", password: str = "correct
     )
     assert r.status_code == 201, r.text
     return r.json()["data"]["user"]
+
+
+def create_tenant(client, name: str = "Acme", **extra):  # type: ignore[no-untyped-def]
+    r = client.post("/api/v1/tenants", json={"name": name, **extra})
+    assert r.status_code == 201, r.text
+    return r.json()["data"]
+
+
+def add_member(engine: Engine, tenant_id: str, user_id: str, role: str) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO memberships (tenant_id, user_id, role) VALUES (:t, :u, :r)"),
+            {"t": tenant_id, "u": user_id, "r": role},
+        )

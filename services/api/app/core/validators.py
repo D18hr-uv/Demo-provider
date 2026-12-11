@@ -20,3 +20,27 @@ def _strip(value: object) -> object:
 
 
 Email = Annotated[str, BeforeValidator(_strip), AfterValidator(_email)]
+
+
+def _timezone(value: str) -> str:
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
+
+    if value not in available_timezones():
+        raise ValueError("Enter a valid IANA timezone, e.g. Asia/Kolkata.")
+    try:
+        ZoneInfo(value)
+    except ZoneInfoNotFoundError as exc:  # pragma: no cover - guarded above
+        raise ValueError("Enter a valid IANA timezone, e.g. Asia/Kolkata.") from exc
+    return value
+
+
+def _country(value: str) -> str:
+    import re
+
+    if not re.fullmatch(r"[A-Z]{2}", value):
+        raise ValueError("Use a two-letter uppercase ISO 3166-1 country code, e.g. IN.")
+    return value
+
+
+Timezone = Annotated[str, BeforeValidator(_strip), AfterValidator(_timezone)]
+CountryCode = Annotated[str, BeforeValidator(_strip), AfterValidator(_country)]

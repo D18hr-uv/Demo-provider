@@ -1,0 +1,15 @@
+"""Role → permission map (PDF §2 Roles and permissions). Extended sprint by sprint."""
+
+ALL_ROLES = frozenset({"owner", "admin", "sales_manager", "sales_member", "approver", "analyst"})
+MANAGERS = frozenset({"owner", "admin"})
+
+PERMISSION_ROLES: dict[str, frozenset[str]] = {
+    "tenant.read": ALL_ROLES,
+    "tenant.update": MANAGERS,
+    "business.read": ALL_ROLES,
+    "business.write": MANAGERS,
+}
+
+
+def role_has(role: str, permission: str) -> bool:
+    return role in PERMISSION_ROLES.get(permission, frozenset())
