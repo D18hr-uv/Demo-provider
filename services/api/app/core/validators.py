@@ -44,3 +44,15 @@ def _country(value: str) -> str:
 
 Timezone = Annotated[str, BeforeValidator(_strip), AfterValidator(_timezone)]
 CountryCode = Annotated[str, BeforeValidator(_strip), AfterValidator(_country)]
+
+
+def _website(value: str) -> str:
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(value)
+    if parts.scheme not in ("http", "https") or not parts.hostname or " " in value:
+        raise ValueError("Enter a full http(s) URL, e.g. https://example.com.")
+    return value
+
+
+WebsiteUrl = Annotated[str, BeforeValidator(_strip), AfterValidator(_website)]
