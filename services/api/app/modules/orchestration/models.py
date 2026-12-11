@@ -2,18 +2,21 @@
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -61,3 +64,112 @@ class Task(IdMixin, Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+RUN_STATUSES = (
+    "queued",
+    "running",
+    "waiting_approval",
+    "paused",
+    "completed",
+    "failed",
+    "cancelled",
+)
+TERMINAL = ("completed", "failed", "cancelled")
+STEP_KINDS = (
+    "started",
+    "plan",
+    "policy",
+    "approval_requested",
+    "approval_decided",
+    "tool_result",
+    "blocked",
+    "skipped",
+    "paused",
+    "resumed",
+    "cancelled",
+    "completed",
+    "failed",
+)
+
+
+def _in(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+class AgentRun(IdMixin, Base):
+    """One bounded agent task against (optionally) a lead. Records agent/prompt/model versions."""
+
+    __tablename__ = "agent_runs"
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_agent_runs_id_tenant"),
+        ForeignKeyConstraint(
+            ["agent_id", "tenant_id"],
+            ["agents.id", "agents.tenant_id"],
+            name="fk_agent_runs_agent_tenant",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["lead_id", "tenant_id"],
+            ["leads.id", "leads.tenant_id"],
+            name="fk_agent_runs_lead_tenant",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(_in("status", RUN_STATUSES), name="status_valid"),
+        CheckConstraint("cursor >= 0 AND steps_used >= 0 AND step_budget > 0", name="counts_valid"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    agent_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    agent_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    prompt_version: Mapped[str] = mapped_column(Text, nullable=False)
+    model_version: Mapped[str] = mapped_column(Text, nullable=False)
+    lead_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
+    goal: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="queued")
+    plan_json: Mapped[list[Any] | None] = mapped_column(JSONB)
+    cursor: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    step_budget: Mapped[int] = mapped_column(Integer, nullable=False, server_default="8")
+    steps_used: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    error_code: Mapped[str | None] = mapped_column(Text)
+    pause_reason: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AgentRunStep(IdMixin, Base):
+    """Append-only event timeline of a run (UPDATE is blocked by a trigger)."""
+
+    __tablename__ = "agent_run_steps"
+    __table_args__ = (
+        UniqueConstraint("run_id", "seq", name="uq_agent_run_steps_seq"),
+        ForeignKeyConstraint(
+            ["run_id", "tenant_id"],
+            ["agent_runs.id", "agent_runs.tenant_id"],
+            name="fk_agent_run_steps_run_tenant",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(_in("kind", STEP_KINDS), name="kind_valid"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    run_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    tool_name: Mapped[str | None] = mapped_column(Text)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    data_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default="{}")
+    decision_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

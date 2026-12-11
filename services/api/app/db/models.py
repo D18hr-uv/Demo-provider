@@ -8,7 +8,7 @@ from app.modules.governance.models import PolicyDecision
 from app.modules.identity.models import User, UserSession
 from app.modules.knowledge.models import KnowledgeChunk, KnowledgeJob, KnowledgeSource
 from app.modules.lead_imports.models import LeadImport, LeadImportRow
-from app.modules.orchestration.models import Task
+from app.modules.orchestration.models import AgentRun, AgentRunStep, Task
 from app.modules.qualification.models import IcpProfile, LeadScore, ScoreOverride
 from app.modules.research.models import ResearchItem, ResearchRun
 from app.modules.tenants.models import Membership, Tenant, Workspace
@@ -39,6 +39,8 @@ __all__ = [
     "PriceFact",
     "ProductService",
     "Membership",
+    "AgentRun",
+    "AgentRunStep",
     "Task",
     "Tenant",
     "User",
