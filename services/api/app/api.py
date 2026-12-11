@@ -7,6 +7,7 @@ from app.modules.businesses.routes import router as businesses_router
 from app.modules.catalog.routes import router as catalog_router
 from app.modules.identity.routes import router as identity_router
 from app.modules.tenants.routes import router as tenants_router
+from app.modules.tools.routes import router as tools_router
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(identity_router)
@@ -14,3 +15,4 @@ api_router.include_router(tenants_router)
 api_router.include_router(businesses_router)
 api_router.include_router(catalog_router)
 api_router.include_router(agents_router)
+api_router.include_router(tools_router)

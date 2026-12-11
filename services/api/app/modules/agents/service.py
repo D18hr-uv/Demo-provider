@@ -6,11 +6,19 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.errors import not_found
-from app.modules.agents import repository
+from app.modules.agents import grants, repository
 from app.modules.agents.models import Agent, AgentVersion
-from app.modules.agents.schemas import AgentCreate, AgentOut, AgentUpdate, AgentVersionOut, GrantOut
+from app.modules.agents.schemas import (
+    AgentCreate,
+    AgentOut,
+    AgentUpdate,
+    AgentVersionOut,
+    GrantOut,
+    GrantsReplace,
+)
 from app.modules.businesses import repository as business_repository
 from app.modules.tenants import repository as tenant_repository
+from app.modules.tools.manifest import ToolSpec, get_tool
 
 SNAPSHOT_FIELDS = (
     "business_id",
@@ -28,9 +36,6 @@ SNAPSHOT_FIELDS = (
 
 
 def grants_for(db: Session, agent: Agent) -> list[GrantOut]:
-    """Replaced by the grants module (Task 3); agents start with no tools."""
-    from app.modules.agents import grants
-
     return grants.list_grants(db, agent)
 
 
@@ -140,3 +145,19 @@ def list_agents(db: Session, tenant_id: uuid.UUID) -> list[AgentOut]:
 def list_versions(db: Session, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> list[AgentVersionOut]:
     require_agent(db, tenant_id, agent_id)
     return [AgentVersionOut.model_validate(v) for v in repository.versions(db, tenant_id, agent_id)]
+
+
+def replace_grants(
+    db: Session, tenant_id: uuid.UUID, agent_id: uuid.UUID, user_id: uuid.UUID, data: GrantsReplace
+) -> AgentOut:
+    agent = require_agent(db, tenant_id, agent_id)
+    grants.replace_grants(db, agent, data.grants, user_id)
+    bump_version(db, agent, user_id)
+    return to_out(db, agent)
+
+
+def granted_tools(db: Session, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> list[ToolSpec]:
+    """The only tools this agent can see (FR-AGENT-001, least privilege)."""
+    agent = require_agent(db, tenant_id, agent_id)
+    specs = (get_tool(g.tool_name) for g in grants.grant_rows(db, agent))
+    return [s for s in specs if s is not None]

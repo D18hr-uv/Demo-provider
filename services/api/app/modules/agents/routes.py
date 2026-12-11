@@ -5,9 +5,10 @@ from fastapi import APIRouter, Depends
 
 from app.core.envelope import ok
 from app.modules.agents import service
-from app.modules.agents.schemas import AgentCreate, AgentUpdate
+from app.modules.agents.schemas import AgentCreate, AgentUpdate, GrantsReplace
 from app.modules.identity.dependencies import DbDep
 from app.modules.tenants.dependencies import TenantContext, require_permission
+from app.modules.tools.routes import tool_json
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 Reader = Annotated[TenantContext, Depends(require_permission("agent.read"))]
@@ -40,3 +41,16 @@ def list_versions(agent_id: uuid.UUID, ctx: Reader, db: DbDep) -> dict[str, Any]
     return ok(
         [v.model_dump(mode="json") for v in service.list_versions(db, ctx.tenant_id, agent_id)]
     )
+
+
+@router.put("/{agent_id}/grants")
+def replace_grants(
+    agent_id: uuid.UUID, body: GrantsReplace, ctx: Manager, db: DbDep
+) -> dict[str, Any]:
+    out = service.replace_grants(db, ctx.tenant_id, agent_id, ctx.user_id, body)
+    return ok(out.model_dump(mode="json"))
+
+
+@router.get("/{agent_id}/tools")
+def granted_tools(agent_id: uuid.UUID, ctx: Reader, db: DbDep) -> dict[str, Any]:
+    return ok([tool_json(t) for t in service.granted_tools(db, ctx.tenant_id, agent_id)])

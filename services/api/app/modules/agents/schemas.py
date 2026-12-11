@@ -101,3 +101,35 @@ class AgentVersionOut(BaseModel):
     prompt_version: str
     created_by_user_id: uuid.UUID | None
     created_at: datetime
+
+
+class GrantIn(BaseModel):
+    tool_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    scopes: list[str] | None = None
+    limits: dict[str, Any] = Field(default_factory=dict)
+
+
+class GrantsReplace(BaseModel):
+    grants: list[GrantIn] = Field(max_length=50)
+
+    @field_validator("grants")
+    @classmethod
+    def _known_tools_and_scopes(cls, grants: list[GrantIn]) -> list[GrantIn]:
+        from app.modules.tools.manifest import get_tool
+
+        seen: set[str] = set()
+        for g in grants:
+            tool = get_tool(g.tool_name)
+            if tool is None:
+                raise ValueError(f"Unknown tool: {g.tool_name}.")
+            if g.tool_name in seen:
+                raise ValueError(f"Tool listed twice: {g.tool_name}.")
+            seen.add(g.tool_name)
+            if g.scopes is None:
+                g.scopes = list(tool.scopes)
+            extra = sorted(set(g.scopes) - set(tool.scopes))
+            if extra:
+                raise ValueError(f"{g.tool_name} does not offer scopes: {', '.join(extra)}.")
+            if not g.scopes:
+                raise ValueError(f"{g.tool_name} needs at least one scope.")
+        return grants
