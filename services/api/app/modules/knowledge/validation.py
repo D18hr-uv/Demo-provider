@@ -28,6 +28,15 @@ def _is_docx(data: bytes) -> bool:
 _ALLOWED_CONTROLS = {"\t", "\n", "\r", "\f"}
 
 
+MAX_DOCX_UNCOMPRESSED = 100 * 1024 * 1024
+
+
+def docx_uncompressed_size(data: bytes) -> int:
+    """Declared total size of all members (zipfile never reads past a member's declared size)."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return sum(info.file_size for info in z.infolist())
+
+
 def _is_text(data: bytes) -> bool:
     """UTF-8 with no control characters except tab/newline/CR/form feed (rejects binaries)."""
     try:

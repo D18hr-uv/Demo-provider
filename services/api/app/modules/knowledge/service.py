@@ -14,8 +14,10 @@ from app.modules.knowledge.retrieval import SearchResult
 from app.modules.knowledge.schemas import ChunkOut, JobOut, SearchIn, SourceForm, SourceOut
 from app.modules.knowledge.storage import ObjectStore
 from app.modules.knowledge.validation import (
+    MAX_DOCX_UNCOMPRESSED,
     SCAN_MODE,
     FileType,
+    docx_uncompressed_size,
     has_malware_signature,
     sanitize_filename,
     sniff_type,
@@ -33,6 +35,10 @@ def validate_upload(data: bytes, max_bytes: int) -> FileType:
     if file_type is None:
         raise AppError(
             "UNSUPPORTED_FILE_TYPE", "Upload a PDF, Word (.docx), text or Markdown file.", 422
+        )
+    if file_type == "docx" and docx_uncompressed_size(data) > MAX_DOCX_UNCOMPRESSED:
+        raise AppError(
+            "ARCHIVE_TOO_LARGE", "This Word file expands to more than 100 MB of content.", 422
         )
     if has_malware_signature(data):
         raise AppError("MALWARE_DETECTED", "The file was rejected by the malware check.", 422)
@@ -201,7 +207,8 @@ def search(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, data: SearchIn
         if agent.business_id is not None:
             business_ids = [agent.business_id]
         if agent.knowledge_scope:
-            source_ids = [uuid.UUID(str(s)) for s in agent.knowledge_scope]
+            # Only source IDs restrict; other entries match nothing (least privilege, no 500).
+            source_ids = [sid for s in agent.knowledge_scope if (sid := _as_uuid(s)) is not None]
     if business_ids is None:
         business_ids_for_facts = [b.id for b in business_repository.list_for_tenant(db, tenant_id)]
     else:
@@ -296,3 +303,10 @@ def delete_source(
     )
     db.flush()
     return to_out(db, source), sorted(keys - still_used)
+
+
+def _as_uuid(value: object) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        return None

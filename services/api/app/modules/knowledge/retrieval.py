@@ -18,6 +18,7 @@ MIN_SCORE = 0.3
 MIN_COVERAGE = 0.5
 MAX_EVIDENCE = 5
 _PRICE_WORDS = {"price", "prices", "pricing", "cost", "costs", "fee", "fees", "much"}
+_GENERIC_PRICE_WORDS = {"per", "user", "month", "year", "learner", "seat", "plan", "current"}
 
 
 class Evidence(BaseModel):
@@ -69,7 +70,9 @@ def _best_sentences(chunk: str, query_terms: set[str], limit: int = 2) -> str:
 _SQL = text(
     """
     SELECT c.source_id, s.title, c.source_version, c.chunk_no, c.page, c.text, c.suspicious,
-           0.6 * (1 - (c.embedding <=> CAST(:qvec AS vector)))
+           -- A chunk with no searchable words has a zero vector; cosine is NaN. Treat as 0 so
+           -- such chunks can never outrank (or crowd out) real matches.
+           0.6 * COALESCE(NULLIF(1 - (c.embedding <=> CAST(:qvec AS vector)), 'NaN'), 0)
              + 0.4 * LEAST(1.0, ts_rank_cd(c.tsv, to_tsquery('english', :tsq)) * 10) AS score
     FROM knowledge_chunks c
     JOIN knowledge_sources s ON s.id = c.source_id AND s.tenant_id = c.tenant_id
@@ -162,10 +165,15 @@ def search(
     asks_price = bool(set(query_tokens) & _PRICE_WORDS) or "much" in query.lower()
     fact_ids = fact_business_ids if fact_business_ids is not None else business_ids
     if asks_price and fact_ids:
+        # The product must be named: at least half the query's content words appear in the
+        # product name. A question with no content words ("what is the price?") gets all.
+        content = query_terms - {_stem(w) for w in _PRICE_WORDS | _GENERIC_PRICE_WORDS}
         facts = [
             f
             for f in _structured_prices(db, tenant_id, fact_ids, date.today())
-            if _coverage(query_terms - {_stem(w) for w in _PRICE_WORDS}, f.text) > 0
+            if not content
+            or len(content & (_terms(f.title) - {"current", "price"})) / len(content)
+            >= MIN_COVERAGE
         ]
     evidence = (facts + documents)[:MAX_EVIDENCE]
     if not evidence:

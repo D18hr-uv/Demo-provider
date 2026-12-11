@@ -1,15 +1,22 @@
-"""P3-02 safe parser boundary: parsing untrusted files happens in a separate process."""
+"""P3-02 safe parser boundary: parsing untrusted files happens in a separate process.
+
+The child limits its own memory, CPU time and output size (see extract_cli.py); output goes to
+a temporary file, so the API process never buffers more than the cap.
+"""
 
 import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 CLI = Path(__file__).with_name("extract_cli.py")
 MAX_OUTPUT_BYTES = 5 * 1024 * 1024
 DEFAULT_TIMEOUT = 30.0
 _SAFE_ENV_KEYS = ("PATH", "LANG", "LC_ALL", "TMPDIR")
+
+Pages = list[tuple[int | None, str]]
 
 
 class ExtractionError(Exception):
@@ -26,22 +33,38 @@ def child_env() -> dict[str, str]:
 
 
 def extract(
-    path: Path, kind: str, timeout: float = DEFAULT_TIMEOUT
-) -> list[tuple[int | None, str]]:
+    path: Path,
+    kind: str,
+    timeout: float = DEFAULT_TIMEOUT,
+    max_output: int = MAX_OUTPUT_BYTES,
+) -> Pages:
+    with tempfile.TemporaryFile() as out:
+        try:
+            proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
+                [
+                    sys.executable,
+                    "-I",
+                    str(CLI),
+                    kind,
+                    str(path),
+                    str(max_output),
+                    str(int(timeout) + 1),
+                ],
+                stdout=out,
+                stderr=subprocess.DEVNULL,
+                timeout=timeout,
+                env=child_env(),
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ExtractionError("EXTRACTION_TIMEOUT") from exc
+        size = out.seek(0, os.SEEK_END)
+        if size > max_output:
+            raise ExtractionError("EXTRACTION_OUTPUT_TOO_LARGE")
+        out.seek(0)
+        raw = out.read()
     try:
-        proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
-            [sys.executable, "-I", str(CLI), kind, str(path)],
-            capture_output=True,
-            timeout=timeout,
-            env=child_env(),
-            check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise ExtractionError("EXTRACTION_TIMEOUT") from exc
-    if len(proc.stdout) > MAX_OUTPUT_BYTES:
-        raise ExtractionError("EXTRACTION_OUTPUT_TOO_LARGE")
-    try:
-        result = json.loads(proc.stdout)
+        result = json.loads(raw)
     except ValueError as exc:
         raise ExtractionError("EXTRACTION_FAILED") from exc
     if proc.returncode != 0 or "error" in result:

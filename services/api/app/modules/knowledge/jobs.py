@@ -66,10 +66,20 @@ def process_job(
     job_id: uuid.UUID,
     embedder: EmbeddingProvider | None = None,
 ) -> None:
-    embedder = embedder or HashingEmbedder()
+    """Every claimed job ends SUCCEEDED or FAILED with a reason code — never stuck RUNNING."""
     job = _claim(engine, job_id)
     if job is None:
         return
+    try:
+        _run(engine, store, job, embedder or HashingEmbedder())
+    except Exception:  # noqa: BLE001 - any unexpected failure must still end the job
+        _log.exception("knowledge.job_crashed", job_id=str(job.id))
+        _fail(engine, job, "PROCESSING_FAILED")
+
+
+def _run(
+    engine: Engine, store: ObjectStore, job: KnowledgeJob, embedder: EmbeddingProvider
+) -> None:
     try:
         pages = extract(store.path(job.object_key), job.file_type)
     except ExtractionError as exc:
@@ -79,6 +89,8 @@ def process_job(
         _fail(engine, job, "OBJECT_MISSING")
         return
     _stage(engine, job.id, "chunk")
+    # PostgreSQL text cannot hold NUL; some PDFs yield it.
+    pages = [(page, text.replace("\x00", "")) for page, text in pages]
     chunks = chunk_pages(pages)
     if not chunks:
         _fail(engine, job, "NO_TEXT_EXTRACTED")
