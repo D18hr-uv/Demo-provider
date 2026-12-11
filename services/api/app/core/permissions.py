@@ -8,6 +8,8 @@ PERMISSION_ROLES: dict[str, frozenset[str]] = {
     "tenant.update": MANAGERS,
     "business.read": ALL_ROLES,
     "business.write": MANAGERS,
+    "catalog.read": ALL_ROLES,
+    "catalog.write": MANAGERS,
 }
 
 

@@ -1,6 +1,13 @@
 import uuid
 
-from sqlalchemy import CheckConstraint, ForeignKey, ForeignKeyConstraint, Integer, Text
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Integer,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,6 +26,7 @@ class BusinessProfile(IdMixin, TimestampMixin, Base):
             ondelete="CASCADE",
         ),
         CheckConstraint("status IN ('draft', 'active')", name="status_valid"),
+        UniqueConstraint("id", "tenant_id", name="uq_business_profiles_id_tenant"),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(

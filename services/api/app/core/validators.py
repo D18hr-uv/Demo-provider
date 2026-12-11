@@ -56,3 +56,14 @@ def _website(value: str) -> str:
 
 
 WebsiteUrl = Annotated[str, BeforeValidator(_strip), AfterValidator(_website)]
+
+
+def _currency(value: str) -> str:
+    import re
+
+    if not re.fullmatch(r"[A-Z]{3}", value):
+        raise ValueError("Use a three-letter uppercase ISO 4217 currency code, e.g. INR.")
+    return value
+
+
+CurrencyCode = Annotated[str, BeforeValidator(_strip), AfterValidator(_currency)]

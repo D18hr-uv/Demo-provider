@@ -16,7 +16,17 @@ TEST_DB_URL = os.environ.get(
 )
 
 # Every application table except system_metadata, children first.
-APP_TABLES = ["business_profiles", "workspaces", "memberships", "sessions", "tenants", "users"]
+APP_TABLES = [
+    "claims",
+    "price_facts",
+    "products_services",
+    "business_profiles",
+    "workspaces",
+    "memberships",
+    "sessions",
+    "tenants",
+    "users",
+]
 
 
 @pytest.fixture(scope="session")
