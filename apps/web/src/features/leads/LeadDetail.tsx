@@ -7,6 +7,7 @@ import ui from "@/components/ui/ui.module.css";
 import { useSession } from "@/features/session/SessionProvider";
 import { apiRequest } from "@/lib/api/client";
 import { useTenantData } from "@/lib/api/useTenantData";
+import { LeadRuns } from "@/features/orchestration/RunPanel";
 import { QualificationPanel } from "@/features/qualification/QualificationPanel";
 import { ResearchPanel } from "@/features/qualification/ResearchPanel";
 import { canOverride, canResearch } from "@/features/qualification/types";
@@ -162,6 +163,7 @@ export function LeadDetail() {
         canEdit={canResearch(activeMembership?.role)}
         onChanged={refresh}
       />
+      <LeadRuns tenantId={activeTenantId} leadId={l.id} />
       <section className={ui.card} aria-labelledby="timeline-h">
         <h2 id="timeline-h" className={ui.h2}>
           Timeline

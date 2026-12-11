@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import ui from "@/components/ui/ui.module.css";
+import { EmergencyStopBanner } from "@/features/orchestration/EmergencyStop";
 import { useSession } from "./SessionProvider";
 
 export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const session = useSession();
-  const { state, activeTenantId, setActiveTenant, signOut } = session;
+  const { state, activeTenantId, activeMembership, setActiveTenant, signOut } = session;
 
   useEffect(() => {
     if (state.status === "signed_out") router.replace("/login");
@@ -29,6 +30,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
               <Link href="/leads">Leads</Link>
               <Link href="/pipeline">Pipeline</Link>
               <Link href="/agents">Agents</Link>
+              <Link href="/approvals">Approvals</Link>
             </nav>
             <span className={ui.badge}>Prototype auth</span>
             <span className={ui.spacer} />
@@ -66,6 +68,11 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         <p className={ui.page} role="status">
           {state.status === "error" ? `Could not load your session: ${state.message}` : "Loading…"}
         </p>
+      )}
+      {state.status === "signed_in" && (
+        <div className={ui.page}>
+          <EmergencyStopBanner tenantId={activeTenantId} role={activeMembership?.role} />
+        </div>
       )}
       {children}
     </>

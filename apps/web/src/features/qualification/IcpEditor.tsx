@@ -63,13 +63,12 @@ function Form({
   businessId: string;
   current: Icp | null;
   readOnly: boolean;
-  onSaved: () => void;
+  onSaved: (version: number) => void;
 }) {
   const rules = current?.rules ?? DEFAULT_RULES;
   const [weights, setWeights] = useState<Weights>(rules.weights);
   const [exclusions, setExclusions] = useState<ExclusionDraft[]>(toDrafts(rules));
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const total = weightTotal(weights);
 
@@ -109,12 +108,10 @@ function Form({
           ? `${r.error.message} ${fields.map(([k, v]) => `${k}: ${v}`).join("; ")}`
           : r.error.message,
       );
-      setSaved(null);
       return;
     }
     setError(null);
-    setSaved(`Saved as version ${r.data.version}.`);
-    onSaved();
+    onSaved(r.data.version);
   }
 
   function setExclusion(i: number, patch: Partial<ExclusionDraft>) {
@@ -133,11 +130,6 @@ function Form({
       {error && (
         <p className={ui.alert} role="alert">
           {error}
-        </p>
-      )}
-      {saved && (
-        <p className={ui.muted} role="status">
-          {saved}
         </p>
       )}
       <fieldset disabled={readOnly || busy} className={ui.stack}>
@@ -359,6 +351,8 @@ export function IcpEditor() {
   const { activeTenantId, activeMembership } = useSession();
   const icp = useTenantData<Icp | null>(activeTenantId, `/api/v1/businesses/${id}/icp`);
   const versions = useTenantData<Icp[]>(activeTenantId, `/api/v1/businesses/${id}/icp/versions`);
+  // Kept here, not in the form: the form remounts for the new version after a save.
+  const [savedVersion, setSavedVersion] = useState<number | null>(null);
 
   if (!activeTenantId || icp.result === null) {
     return (
@@ -400,11 +394,17 @@ export function IcpEditor() {
         businessId={id}
         current={current}
         readOnly={!canManageIcp(activeMembership?.role)}
-        onSaved={() => {
+        onSaved={(version) => {
+          setSavedVersion(version);
           icp.reload();
           versions.reload();
         }}
       />
+      {savedVersion !== null && current?.version === savedVersion && (
+        <p className={ui.muted} role="status">
+          Saved as version {savedVersion}.
+        </p>
+      )}
       {versions.result?.ok && versions.result.data.length > 0 && (
         <section className={ui.card} aria-labelledby="icp-versions-h">
           <h2 id="icp-versions-h" className={ui.h2}>

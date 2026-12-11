@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import ui from "@/components/ui/ui.module.css";
 import { canManage, useSession } from "@/features/session/SessionProvider";
 import { useTenantData } from "@/lib/api/useTenantData";
+import { RunPanel } from "@/features/orchestration/RunPanel";
 import { AgentForm } from "./AgentForm";
 import { PolicyTester } from "./PolicyTester";
 import { ToolGrants } from "./ToolGrants";
@@ -52,6 +53,7 @@ export function AgentDetail() {
           {roleLabel(a.role)} · version {a.current_version} · prompt {a.prompt_version}
         </span>
       </div>
+      <RunPanel tenantId={activeTenantId} agent={a} role={activeMembership?.role} />
       <AgentForm
         key={`f${a.current_version}`}
         tenantId={activeTenantId}

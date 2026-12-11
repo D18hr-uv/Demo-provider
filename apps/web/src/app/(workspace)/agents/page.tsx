@@ -3,6 +3,7 @@
 import Link from "next/link";
 import ui from "@/components/ui/ui.module.css";
 import { roleLabel, type Agent } from "@/features/agents/types";
+import { EmergencyStopControl } from "@/features/orchestration/EmergencyStop";
 import { canManage, useSession } from "@/features/session/SessionProvider";
 import { useTenantData } from "@/lib/api/useTenantData";
 
@@ -27,6 +28,7 @@ export default function AgentListPage() {
           <p className={ui.muted}>{activeMembership?.tenant_name}</p>
         </div>
         <span className={ui.spacer} />
+        <EmergencyStopControl tenantId={activeTenantId} role={activeMembership?.role} />
         {canManage(activeMembership?.role) && (
           <Link className={ui.button} href="/agents/new">
             New agent
