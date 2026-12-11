@@ -17,6 +17,7 @@ TEST_DB_URL = os.environ.get(
 
 # Every application table except system_metadata, children first.
 APP_TABLES = [
+    "icp_profiles",
     "research_items",
     "research_runs",
     "lead_import_rows",
