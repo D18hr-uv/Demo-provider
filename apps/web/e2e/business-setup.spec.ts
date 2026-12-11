@@ -38,12 +38,17 @@ test("owner registers, creates a workspace and a business, and it persists", asy
   await expect(page.getByRole("heading", { name: `Biz ${id}` })).toBeVisible();
   await expect(page.getByText("version 1")).toBeVisible();
 
-  await field(page, "Description").fill("Edited in E2E");
+  await page
+    .getByLabel("Description", { exact: true })
+    .filter({ visible: true })
+    .fill("Edited in E2E");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("version 2")).toBeVisible();
 
   await page.reload();
-  await expect(field(page, "Description")).toHaveValue("Edited in E2E");
+  await expect(
+    page.getByLabel("Description", { exact: true }).filter({ visible: true }),
+  ).toHaveValue("Edited in E2E");
   await page.goto("/business");
   await expect(page.getByRole("link", { name: `Biz ${id}` })).toBeVisible();
 

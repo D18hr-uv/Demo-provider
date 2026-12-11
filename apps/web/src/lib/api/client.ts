@@ -11,7 +11,7 @@ export type ApiResult<T> =
   | { ok: true; data: T; requestId: string }
   | { ok: false; status: number | null; error: ApiError; requestId: string | null };
 
-export type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
+export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export type RequestOptions = {
   body?: unknown;

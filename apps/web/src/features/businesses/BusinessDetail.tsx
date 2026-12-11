@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import ui from "@/components/ui/ui.module.css";
 import { BusinessForm } from "@/features/businesses/BusinessForm";
+import { CatalogPanel } from "@/features/catalog/CatalogPanel";
 import type { Business } from "@/features/businesses/types";
 import { canManage, useSession } from "@/features/session/SessionProvider";
 import { apiRequest, type ApiResult } from "@/lib/api/client";
@@ -49,7 +50,7 @@ export function BusinessDetail() {
   }
   const b = result.data;
   return (
-    <main className={ui.page}>
+    <main className={`${ui.page} ${ui.stack}`}>
       <div className={ui.row}>
         <h1 className={ui.h1}>{b.display_name}</h1>
         <span className={ui.badge}>{b.status}</span>
@@ -67,6 +68,11 @@ export function BusinessDetail() {
           setResult({ ok: true, data: updated, requestId: "" });
           setSavedAt(new Date().toLocaleTimeString());
         }}
+      />
+      <CatalogPanel
+        tenantId={activeTenantId}
+        businessId={b.id}
+        canEdit={canManage(activeMembership?.role)}
       />
     </main>
   );
