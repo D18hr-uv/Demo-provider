@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import delete, func, insert, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, not_found
@@ -201,11 +202,18 @@ def _validate_mapping(mapping: dict[str, str], headers: list[str]) -> None:
 
 
 def _summary(rows: Sequence[LeadImportRow]) -> dict[str, int]:
-    out = {"total": len(rows), **{k: 0 for k in SUMMARY_KEYS}, "review_undecided": 0}
+    out = {
+        "total": len(rows),
+        **{k: 0 for k in SUMMARY_KEYS},
+        "review_undecided": 0,
+        "review_create": 0,
+    }
     for r in rows:
         out[r.outcome] = out.get(r.outcome, 0) + 1
         if r.outcome == "review" and r.decision is None:
             out["review_undecided"] += 1
+        if r.outcome == "review" and r.decision == "create":
+            out["review_create"] += 1
     return out
 
 
@@ -269,7 +277,7 @@ def _evaluate(db: Session, imp: LeadImport) -> list[LeadImportRow]:
     for row in rows:
         check = checks[row.row_no]
         row.values, row.errors, row.formula_like = check.values, check.errors, check.formula_like
-        previous_outcome, row.match = row.outcome, None
+        previous_outcome, previous_match, row.match = row.outcome, row.match, None
         v = check.values
         email, phone = v.get("email"), v.get("phone")
         if check.errors:
@@ -315,7 +323,8 @@ def _evaluate(db: Session, imp: LeadImport) -> list[LeadImportRow]:
             if phone:
                 seen_phone[phone] = row.row_no
             seen_name.setdefault(key, []).append((row.row_no, domain, ckey))
-        if row.outcome != "review" or previous_outcome != "review":
+        # A decision stands only for the candidate the person actually saw.
+        if row.outcome != "review" or previous_outcome != "review" or row.match != previous_match:
             row.decision = None
     imp.summary = _summary(rows)
     db.flush()
@@ -374,6 +383,20 @@ def decide_row(
     )
 
 
+def decide_all(db: Session, ctx: TenantContext, import_id: uuid.UUID, decision: str) -> ImportOut:
+    """Apply one decision to every possible duplicate that has no decision yet."""
+    imp = require_import(db, ctx.tenant_id, import_id, for_update=True)
+    if imp.status != "previewed":
+        raise _conflict("IMPORT_NOT_EDITABLE", "Preview the import first.")
+    rows = list(db.scalars(select(LeadImportRow).where(LeadImportRow.import_id == imp.id)))
+    for row in rows:
+        if row.outcome == "review" and row.decision is None:
+            row.decision = decision
+    imp.summary = _summary(rows)
+    db.flush()
+    return to_out(db, imp)
+
+
 # --- commit / rollback / cancel ------------------------------------------------------------------
 
 
@@ -405,6 +428,47 @@ def commit(db: Session, ctx: TenantContext, import_id: uuid.UUID) -> ImportOut:
     db.add(source)
     db.flush()
     stage_id = crm.stage_by_code(db, tenant_id, "new").id
+    try:
+        created = _create_records(db, ctx, imp, rows, source.id, stage_id)
+    except IntegrityError:
+        # Another request saved a matching contact/company after our check. Nothing from this
+        # commit is kept (the transaction rolls back); committing again re-checks and succeeds.
+        raise _conflict(
+            "IMPORT_DATA_CHANGED",
+            "Some of these contacts were saved by someone else just now. Import again to re-check.",
+        ) from None
+    imp.summary = {
+        **imp.summary,
+        "created": created,
+        "skipped": sum(1 for r in rows if r.result == "skipped"),
+    }
+    imp.status = "committed"
+    imp.committed_at = datetime.now(UTC)
+    imp.committed_by = ctx.user_id
+    imp.source_id = source.id
+    crm.record_activity(
+        db,
+        tenant_id,
+        "lead_import",
+        imp.id,
+        "import.committed",
+        ctx.user_id,
+        f"Imported {created} leads from {imp.filename}",
+        details=imp.summary,
+    )
+    db.flush()
+    return to_out(db, imp)
+
+
+def _create_records(
+    db: Session,
+    ctx: TenantContext,
+    imp: LeadImport,
+    rows: list[LeadImportRow],
+    source_id: uuid.UUID,
+    stage_id: uuid.UUID,
+) -> int:
+    tenant_id = imp.tenant_id
     created = 0
     for row in rows:
         take = row.outcome == "new" or (row.outcome == "review" and row.decision == "create")
@@ -433,7 +497,7 @@ def commit(db: Session, ctx: TenantContext, import_id: uuid.UUID) -> ImportOut:
             business_id=imp.business_id,
             company_id=contact.company_id,
             contact_id=contact.id,
-            source_id=source.id,
+            source_id=source_id,
             source_ref=f"row {row.row_no}",
             stage_id=stage_id,
             owner_id=ctx.user_id,
@@ -456,27 +520,8 @@ def commit(db: Session, ctx: TenantContext, import_id: uuid.UUID) -> ImportOut:
         row.created_lead_id, row.created_contact_id = lead.id, contact.id
         row.created_company_id = company.id if company and company_created else None
         created += 1
-    imp.summary = {
-        **imp.summary,
-        "created": created,
-        "skipped": sum(1 for r in rows if r.result == "skipped"),
-    }
-    imp.status = "committed"
-    imp.committed_at = datetime.now(UTC)
-    imp.committed_by = ctx.user_id
-    imp.source_id = source.id
-    crm.record_activity(
-        db,
-        tenant_id,
-        "lead_import",
-        imp.id,
-        "import.committed",
-        ctx.user_id,
-        f"Imported {created} leads from {imp.filename}",
-        details=imp.summary,
-    )
     db.flush()
-    return to_out(db, imp)
+    return created
 
 
 def rollback(db: Session, ctx: TenantContext, import_id: uuid.UUID) -> ImportOut:

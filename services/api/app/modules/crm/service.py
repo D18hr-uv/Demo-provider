@@ -141,14 +141,14 @@ def find_contact(
 def find_company(
     db: Session, tenant_id: uuid.UUID, name: str | None, domain_norm: str | None
 ) -> Company | None:
+    """Exact domain match; otherwise (no domain given) exact normalised name. A company with a
+    different domain is a different company — never merged on name alone (FR-LEAD-006)."""
     if domain_norm:
-        found = db.scalar(
+        return db.scalar(
             select(Company).where(
                 Company.tenant_id == tenant_id, Company.domain_norm == domain_norm
             )
         )
-        if found:
-            return found
     if name:
         return db.scalar(
             select(Company)
@@ -170,8 +170,6 @@ def get_or_create_company(
         return None, False
     found = find_company(db, tenant_id, name, domain_norm)
     if found:
-        if domain_norm and not found.domain_norm:
-            found.domain_norm = domain_norm
         return found, False
     display = name or domain_norm or ""
     company = Company(

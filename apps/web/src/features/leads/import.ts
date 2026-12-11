@@ -23,15 +23,17 @@ export function describeMatch(match: Match): string {
   return `Same ${match.field ?? "details"} as ${where}`;
 }
 
-export function importAction(
-  summary: Summary,
-  reviewCreates: number,
-): { creates: number; blocked: string | null } {
-  const creates = summary.new + reviewCreates;
+export function importAction(summary: Summary): { creates: number; blocked: string | null } {
+  const creates = summary.new + (summary.review_create ?? 0);
   if (summary.review_undecided > 0) {
     const n = summary.review_undecided;
     return { creates, blocked: `Decide on ${n} possible duplicate${n === 1 ? "" : "s"} first.` };
   }
   if (creates === 0) return { creates, blocked: "There are no new leads to import." };
   return { creates, blocked: null };
+}
+
+export function pageLabel(offset: number, shown: number, total: number): string {
+  if (total === 0 || shown === 0) return "No rows";
+  return `Rows ${offset + 1}–${offset + shown} of ${total}`;
 }

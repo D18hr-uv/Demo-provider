@@ -9,7 +9,7 @@ import type { Business } from "@/features/businesses/types";
 import { useSession } from "@/features/session/SessionProvider";
 import { apiRequest } from "@/lib/api/client";
 import { useTenantData } from "@/lib/api/useTenantData";
-import { cleanMapping, describeMatch, importAction, mappingProblems } from "./import";
+import { cleanMapping, describeMatch, importAction, mappingProblems, pageLabel } from "./import";
 import {
   FIELDS,
   OUTCOME_LABEL,
@@ -20,6 +20,7 @@ import {
 } from "./types";
 
 const MAX_BYTES = 2 * 1024 * 1024;
+const ROWS_PAGE = 200;
 const STATUS_LABEL: Record<LeadImport["status"], string> = {
   uploaded: "Uploaded — choose columns",
   previewed: "Checked — ready to import",
@@ -370,22 +371,21 @@ function ReviewStep({
   onEditMapping: () => void;
 }) {
   const [outcome, setOutcome] = useState("");
+  const [offset, setOffset] = useState(0);
   const rows = useTenantData<ImportRow[]>(
     tenantId,
-    `/api/v1/leads/imports/${imp.id}/rows?limit=500${outcome ? `&outcome=${outcome}` : ""}`,
+    `/api/v1/leads/imports/${imp.id}/rows?limit=${ROWS_PAGE}&offset=${offset}${
+      outcome ? `&outcome=${outcome}` : ""
+    }`,
   );
-  const allRows = useTenantData<ImportRow[]>(
-    tenantId,
-    `/api/v1/leads/imports/${imp.id}/rows?outcome=review&limit=500`,
-  );
+  const rowTotal = outcome
+    ? Number((imp.summary as Record<string, number | undefined>)[outcome] ?? 0)
+    : imp.summary.total;
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmUndo, setConfirmUndo] = useState(false);
   const committed = imp.status === "committed" || imp.status === "rolled_back";
-  const reviewCreates = allRows.result?.ok
-    ? allRows.result.data.filter((r) => r.decision === "create").length
-    : 0;
-  const action = importAction(imp.summary, reviewCreates);
+  const action = importAction(imp.summary);
 
   async function call(method: "POST" | "PATCH", path: string, body?: unknown) {
     setBusy(true);
@@ -398,7 +398,6 @@ function ReviewStep({
     setConfirmUndo(false);
     setMessage(r.ok ? null : r.error.message);
     rows.reload();
-    allRows.reload();
     onChanged();
   }
 
@@ -423,6 +422,24 @@ function ReviewStep({
             Import {action.creates} lead{action.creates === 1 ? "" : "s"}
           </button>
           {action.blocked && <span className={ui.hint}>{action.blocked}</span>}
+          {imp.summary.review_undecided > 0 && (
+            <>
+              <button
+                className={`${ui.button} ${ui.secondary}`}
+                disabled={busy}
+                onClick={() => call("POST", "/decisions", { decision: "skip" })}
+              >
+                Skip all undecided ({imp.summary.review_undecided})
+              </button>
+              <button
+                className={`${ui.button} ${ui.secondary}`}
+                disabled={busy}
+                onClick={() => call("POST", "/decisions", { decision: "create" })}
+              >
+                Create all undecided
+              </button>
+            </>
+          )}
           <span className={ui.spacer} />
           <button className={`${ui.button} ${ui.secondary}`} onClick={onEditMapping}>
             Change columns
@@ -482,7 +499,10 @@ function ReviewStep({
           id={`outcome-${imp.id}`}
           className={ui.input}
           value={outcome}
-          onChange={(e) => setOutcome(e.target.value)}
+          onChange={(e) => {
+            setOutcome(e.target.value);
+            setOffset(0);
+          }}
         >
           <option value="">All rows</option>
           {(Object.keys(OUTCOME_LABEL) as ImportRow["outcome"][])
@@ -495,11 +515,35 @@ function ReviewStep({
         </select>
       </div>
       {rows.result?.ok ? (
-        <RowsTable
-          rows={rows.result.data}
-          editable={imp.status === "previewed" && !busy}
-          onDecide={(row, decision) => call("PATCH", `/rows/${row}`, { decision })}
-        />
+        <>
+          <RowsTable
+            rows={rows.result.data}
+            editable={imp.status === "previewed" && !busy}
+            onDecide={(row, decision) => call("PATCH", `/rows/${row}`, { decision })}
+          />
+          {rowTotal > ROWS_PAGE && (
+            <div className={ui.row}>
+              <span className={ui.hint}>
+                {pageLabel(offset, rows.result.data.length, rowTotal)}
+              </span>
+              <span className={ui.spacer} />
+              <button
+                className={`${ui.button} ${ui.secondary}`}
+                disabled={offset === 0}
+                onClick={() => setOffset(Math.max(0, offset - ROWS_PAGE))}
+              >
+                Previous rows
+              </button>
+              <button
+                className={`${ui.button} ${ui.secondary}`}
+                disabled={offset + ROWS_PAGE >= rowTotal}
+                onClick={() => setOffset(offset + ROWS_PAGE)}
+              >
+                Next rows
+              </button>
+            </div>
+          )}
+        </>
       ) : (
         <p className={ui.muted}>Loading rows…</p>
       )}

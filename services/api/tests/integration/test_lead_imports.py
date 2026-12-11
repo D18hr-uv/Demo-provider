@@ -102,6 +102,7 @@ def test_dry_run_reports_row_errors_without_writing(api, clean_db: Engine) -> No
         "duplicate_in_file": 0,
         "review": 0,
         "review_undecided": 0,
+        "review_create": 0,
     }
     invalid = _rows(c, h, d["id"], "invalid")
     assert [(r["row_no"], r["errors"][0]["code"]) for r in invalid] == [

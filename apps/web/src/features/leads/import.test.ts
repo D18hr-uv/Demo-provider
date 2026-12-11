@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanMapping, describeMatch, importAction, mappingProblems } from "./import";
+import { cleanMapping, describeMatch, importAction, mappingProblems, pageLabel } from "./import";
 
 describe("mappingProblems", () => {
   it("requires a name column", () => {
@@ -46,48 +46,35 @@ describe("describeMatch", () => {
 });
 
 describe("importAction", () => {
-  it("counts leads to create and blocks on undecided review rows", () => {
+  const base = {
+    total: 5,
+    new: 2,
+    invalid: 1,
+    duplicate_existing: 0,
+    duplicate_in_file: 0,
+    review: 2,
+    review_undecided: 1,
+    review_create: 1,
+  };
+  it("counts leads to create from the summary and blocks on undecided review rows", () => {
+    expect(importAction(base)).toEqual({
+      creates: 3,
+      blocked: "Decide on 1 possible duplicate first.",
+    });
+    expect(importAction({ ...base, review_undecided: 0 })).toEqual({ creates: 3, blocked: null });
     expect(
-      importAction(
-        {
-          total: 5,
-          new: 2,
-          invalid: 1,
-          duplicate_existing: 0,
-          duplicate_in_file: 0,
-          review: 2,
-          review_undecided: 1,
-        },
-        1,
-      ),
-    ).toEqual({ creates: 3, blocked: "Decide on 1 possible duplicate first." });
-    expect(
-      importAction(
-        {
-          total: 3,
-          new: 3,
-          invalid: 0,
-          duplicate_existing: 0,
-          duplicate_in_file: 0,
-          review: 0,
-          review_undecided: 0,
-        },
-        0,
-      ),
-    ).toEqual({ creates: 3, blocked: null });
-    expect(
-      importAction(
-        {
-          total: 1,
-          new: 0,
-          invalid: 1,
-          duplicate_existing: 0,
-          duplicate_in_file: 0,
-          review: 0,
-          review_undecided: 0,
-        },
-        0,
-      ),
-    ).toEqual({ creates: 0, blocked: "There are no new leads to import." });
+      importAction({ ...base, new: 0, review: 0, review_undecided: 0, review_create: 0 }),
+    ).toEqual({
+      creates: 0,
+      blocked: "There are no new leads to import.",
+    });
+  });
+});
+
+describe("pageLabel", () => {
+  it("describes the visible slice", () => {
+    expect(pageLabel(0, 200, 750)).toBe("Rows 1–200 of 750");
+    expect(pageLabel(600, 150, 750)).toBe("Rows 601–750 of 750");
+    expect(pageLabel(0, 0, 0)).toBe("No rows");
   });
 });

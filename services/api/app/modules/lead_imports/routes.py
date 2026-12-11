@@ -62,6 +62,12 @@ def decide_row(
     return ok(out.model_dump(mode="json"))
 
 
+@router.post("/{import_id}/decisions")
+def decide_all(import_id: uuid.UUID, body: DecisionIn, ctx: Importer, db: DbDep) -> dict[str, Any]:
+    """Bulk decision for every undecided possible duplicate."""
+    return ok(service.decide_all(db, ctx, import_id, body.decision).model_dump(mode="json"))
+
+
 @router.post("/{import_id}/commit")
 def commit(import_id: uuid.UUID, ctx: Importer, db: DbDep) -> dict[str, Any]:
     return ok(service.commit(db, ctx, import_id).model_dump(mode="json"))

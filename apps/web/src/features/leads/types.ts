@@ -49,6 +49,7 @@ export type Summary = {
   duplicate_in_file: number;
   review: number;
   review_undecided: number;
+  review_create?: number;
   created?: number;
   skipped?: number;
   rolled_back?: number;
