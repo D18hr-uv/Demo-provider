@@ -11,6 +11,8 @@ dependencies = [
   "psycopg[binary]>=3.2",
   "alembic>=1.14",
   "structlog>=24.4",
+  "argon2-cffi>=25.1.0",
+  "email-validator>=2.4.0",
 ]
 
 [dependency-groups]
