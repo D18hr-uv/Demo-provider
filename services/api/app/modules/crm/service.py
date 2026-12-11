@@ -513,3 +513,14 @@ def list_companies(db: Session, tenant_id: uuid.UUID, limit: int, offset: int) -
         .offset(offset)
     )
     return [c for c in (_company_out(x) for x in rows) if c is not None]
+
+
+def list_members(db: Session, tenant_id: uuid.UUID) -> list[dict[str, str]]:
+    """Active members of the tenant, for assigning lead owners (no emails exposed)."""
+    rows = db.execute(
+        select(User.id, User.display_name, Membership.role)
+        .join(Membership, Membership.user_id == User.id)
+        .where(Membership.tenant_id == tenant_id, Membership.status == "active")
+        .order_by(User.display_name, User.id)
+    ).all()
+    return [{"user_id": str(i), "display_name": n, "role": r} for i, n, r in rows]

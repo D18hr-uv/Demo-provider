@@ -65,7 +65,7 @@ export function BusinessDetail() {
         business={b}
         readOnly={!canManage(activeMembership?.role)}
         onSaved={(updated) => {
-          setResult({ ok: true, data: updated, requestId: "" });
+          setResult({ ok: true, data: updated, requestId: "", meta: {} });
           setSavedAt(new Date().toLocaleTimeString());
         }}
       />

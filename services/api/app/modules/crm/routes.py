@@ -71,3 +71,8 @@ def list_contacts(ctx: Reader, db: DbDep, limit: Limit = 50, offset: Offset = 0)
 def list_companies(ctx: Reader, db: DbDep, limit: Limit = 50, offset: Offset = 0) -> dict[str, Any]:
     items = service.list_companies(db, ctx.tenant_id, limit, offset)
     return ok([c.model_dump(mode="json") for c in items])
+
+
+@router.get("/members")
+def list_members(ctx: Reader, db: DbDep) -> dict[str, Any]:
+    return ok(service.list_members(db, ctx.tenant_id))

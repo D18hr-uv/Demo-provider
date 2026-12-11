@@ -226,3 +226,19 @@ def test_timeline_is_append_only(api, clean_db: Engine) -> None:  # type: ignore
     _lead(c, h)
     with pytest.raises(IntegrityError), clean_db.begin() as conn:
         conn.execute(text("UPDATE activities SET summary = 'rewritten'"))
+
+
+def test_members_list_for_owner_picker(api, clean_db: Engine) -> None:  # type: ignore[no-untyped-def]
+    c, h, user, t = _owner(api)
+    m = api()
+    member = register(m, "m@x.test")
+    add_member(clean_db, t["id"], member["id"], "sales_member")
+    o = api()
+    register(o, "z@x.test")
+    create_tenant(o, "Other")
+    data = c.get("/api/v1/members", headers=h).json()["data"]
+    assert {(x["user_id"], x["role"]) for x in data} == {
+        (user["id"], "owner"),
+        (member["id"], "sales_member"),
+    }
+    assert all(set(x) == {"user_id", "display_name", "role"} for x in data)

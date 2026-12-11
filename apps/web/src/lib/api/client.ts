@@ -8,7 +8,7 @@ export type ApiError = {
 };
 
 export type ApiResult<T> =
-  | { ok: true; data: T; requestId: string }
+  | { ok: true; data: T; requestId: string; meta: Record<string, unknown> }
   | { ok: false; status: number | null; error: ApiError; requestId: string | null };
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -31,7 +31,7 @@ type Envelope<T> = {
     message: string;
     details?: Array<{ field?: string; message?: string }>;
   };
-  meta?: { request_id?: string };
+  meta?: { request_id?: string; [key: string]: unknown };
 };
 
 function failure(
@@ -90,7 +90,7 @@ export async function apiRequest<T>(
 
   const requestId = envelope.meta?.request_id ?? response.headers.get("X-Request-ID");
   if (response.ok && envelope.data !== undefined && requestId) {
-    return { ok: true, data: envelope.data, requestId };
+    return { ok: true, data: envelope.data, requestId, meta: envelope.meta ?? {} };
   }
   if (envelope.error) {
     const fields: Record<string, string> = {};

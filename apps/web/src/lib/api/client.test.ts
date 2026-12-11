@@ -10,6 +10,19 @@ function jsonResponse(status: number, body: unknown): Response {
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe("list metadata", () => {
+  it("exposes envelope meta such as totals", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(jsonResponse(200, { data: [], meta: { request_id: "r", total: 42 } })),
+    );
+    const r = await apiGet<unknown[]>("/api/v1/leads");
+    expect(r.ok && r.meta.total).toBe(42);
+  });
+});
+
 describe("apiGet", () => {
   it("parses a success envelope", async () => {
     vi.stubGlobal(
@@ -21,7 +34,12 @@ describe("apiGet", () => {
         ),
     );
     const r = await apiGet<{ status: string }>("/ready");
-    expect(r).toEqual({ ok: true, data: { status: "ready" }, requestId: "rid-1" });
+    expect(r).toEqual({
+      ok: true,
+      data: { status: "ready" },
+      requestId: "rid-1",
+      meta: { request_id: "rid-1" },
+    });
   });
 
   it("parses an error envelope", async () => {
@@ -92,7 +110,7 @@ describe("apiRequest", () => {
       body: { display_name: "X" },
       tenantId: "t-1",
     });
-    expect(r).toEqual({ ok: true, data: { id: "b1" }, requestId: "r" });
+    expect(r).toEqual({ ok: true, data: { id: "b1" }, requestId: "r", meta: { request_id: "r" } });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("/api/v1/businesses");
     expect(init.method).toBe("POST");
