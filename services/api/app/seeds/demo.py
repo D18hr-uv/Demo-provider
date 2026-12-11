@@ -115,6 +115,7 @@ def _seed_catalog_and_agents(
             select(Agent.id).where(Agent.tenant_id == tenant_id, Agent.name == item["name"])
         )
         if exists is not None:
+            _add_missing_grants(db, tenant_id, exists, user_id, item.get("grants", []))
             continue
         grants = item.pop("grants", [])
         status = item.pop("status", "draft")
@@ -127,6 +128,27 @@ def _seed_catalog_and_agents(
             GrantsReplace(grants=[GrantIn(tool_name=g) for g in grants]),
         )
         update_agent(db, tenant_id, agent.id, user_id, AgentUpdate(status=status))
+
+
+def _add_missing_grants(
+    db: Session, tenant_id: uuid.UUID, agent_id: uuid.UUID, user_id: uuid.UUID, wanted: list[str]
+) -> None:
+    """Upgrade an older seed: grant any seed tool the agent lacks (keeps existing grants)."""
+    from app.modules.agents.models import AgentToolGrant
+
+    have = {
+        g.tool_name: g
+        for g in db.scalars(
+            select(AgentToolGrant).where(
+                AgentToolGrant.tenant_id == tenant_id, AgentToolGrant.agent_id == agent_id
+            )
+        )
+    }
+    if set(wanted) <= set(have):
+        return
+    keep = [GrantIn(tool_name=n, scopes=list(g.scopes)) for n, g in have.items()]
+    add = [GrantIn(tool_name=n) for n in wanted if n not in have]
+    replace_grants(db, tenant_id, agent_id, user_id, GrantsReplace(grants=keep + add))
 
 
 def _seed_tenant_id(db: Session, user_id: uuid.UUID, name: str) -> uuid.UUID | None:
@@ -304,6 +326,55 @@ def seed_qualification(engine: Engine) -> int:
     return created
 
 
+def seed_runs(engine: Engine) -> int:
+    """P6: per demo tenant, run its first agent to completion and leave its second agent's run
+    waiting for approval (seed agents use the default 'assistant' preset, so side effects wait).
+
+    Runs target qualified leads. Idempotent: a tenant that already has runs is skipped.
+    Returns the number of runs created.
+    """
+    from app.modules.crm.models import Lead
+    from app.modules.orchestration import runner
+    from app.modules.orchestration import service as orchestration
+    from app.modules.orchestration.models import AgentRun
+    from app.modules.tenants.dependencies import TenantContext
+
+    started: list[uuid.UUID] = []
+    with Session(engine) as db, db.begin():
+        user = _seed_user(db)
+        for path in sorted(SEED_DIR.glob("*.json")):
+            spec = json.loads(path.read_text())
+            tenant_id = _seed_tenant_id(db, user.id, spec["tenant"]["name"])
+            if tenant_id is None:
+                continue
+            if db.scalar(select(AgentRun.id).where(AgentRun.tenant_id == tenant_id).limit(1)):
+                continue
+            agents = [
+                db.scalar(
+                    select(Agent).where(Agent.tenant_id == tenant_id, Agent.name == a["name"])
+                )
+                for a in spec.get("agents", [])[:2]
+            ]
+            leads = db.scalars(
+                select(Lead)
+                .where(Lead.tenant_id == tenant_id, Lead.qualification == "qualified")
+                .order_by(
+                    Lead.created_at,
+                    func.substring(Lead.source_ref, "[0-9]+").cast(Integer),
+                    Lead.id,
+                )
+                .limit(2)
+            ).all()
+            ctx = TenantContext(tenant_id=tenant_id, user_id=user.id, role="owner")
+            for agent, lead in zip(agents, leads, strict=False):
+                if agent is None or agent.status != "active":
+                    continue
+                started.append(orchestration.start_run(db, ctx, agent.id, lead.id).id)
+    for run_id in started:  # after commit: the runner uses its own transactions
+        runner.advance(engine, run_id)
+    return len(started)
+
+
 def main() -> None:
     from app.core.config import get_settings
     from app.db.session import get_engine
@@ -317,10 +388,11 @@ def main() -> None:
     docs = seed_knowledge(engine, ObjectStore(settings.storage_dir))
     leads = seed_leads(engine)
     scores = seed_qualification(engine)
+    runs = seed_runs(engine)
     engine.dispose()
     print(
         f"seed: created={result.created} existing={result.existing} documents={docs} "
-        f"leads={leads} scores={scores} "
+        f"leads={leads} scores={scores} runs={runs} "
         f"(login {SEED_EMAIL})"
     )
 

@@ -16,7 +16,8 @@ Build design: `docs/superpowers/specs/2026-12-11-stage-a-prototype-design.md`.
 | P3 | Knowledge: upload, isolated parsing, chunks, hybrid search with citations, abstention, versions, delete | done |
 | P4 | Leads & CRM: CSV import (mapping, dry-run, duplicate review, idempotent commit, undo), lead list/detail, timeline, pipeline | done |
 | P5 | Research & qualification: research evidence (CRM record + SIMULATED prepared evidence), versioned ICP with hard exclusions, deterministic explainable score, human override, evaluation set (`make eval`) | done |
-| P6–P11 | Agent orchestration & approvals → … → investor readiness | planned |
+| P6 | Agents & governance: durable Postgres task queue (leases, retries), deterministic agent runs with a step timeline, every tool call policy-checked, approvals bound to the exact payload (hash + 24 h expiry, edit and resubmit), pause/resume/cancel, tenant emergency stop, crash-safe worker (`make worker`). Email/meeting tools are SIMULATED | done |
+| P7–P11 | Local communications → … → investor readiness | planned |
 
 ## Capability modes
 
@@ -35,7 +36,11 @@ make setup      # idempotent: installs deps, starts Postgres + Mailpit, creates 
 make dev-api    # terminal 1 → http://localhost:8000  (docs: /docs)
 make dev-web    # terminal 2 → http://localhost:3000  (WEB_PORT=3001 make dev-web if 3000 is taken)
 make seed       # demo data: sign in as founder@example.test / local-demo-password (LOCAL ONLY)
+make worker     # optional terminal 3: background worker (agent runs + knowledge jobs); recovers work after a crash
 ```
+
+The API also processes queued work right after each request, so the demo works without `make worker`;
+the worker is what picks work back up if a process died mid-run.
 
 Sign-in is **prototype-only** (local email + password). Production identity (OIDC/MFA) is a Stage B item.
 

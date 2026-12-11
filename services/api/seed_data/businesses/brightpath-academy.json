@@ -66,6 +66,7 @@
       "tone": "encouraging",
       "status": "active",
       "grants": [
+        "lead.read",
         "knowledge.search",
         "crm.note.create"
       ]

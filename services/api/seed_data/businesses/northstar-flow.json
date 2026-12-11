@@ -74,6 +74,7 @@
       "tone": "friendly, concise",
       "status": "active",
       "grants": [
+        "lead.read",
         "knowledge.search",
         "email.send"
       ]

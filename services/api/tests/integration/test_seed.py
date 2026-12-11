@@ -93,7 +93,7 @@ def test_seed_adds_catalog_and_agents_idempotently(clean_db: Engine) -> None:
             "Dev — Follow-up",
             "follow_up",
             "active",
-            ["crm.note.create", "knowledge.search"],
+            ["crm.note.create", "knowledge.search", "lead.read"],
         ),
         (
             "BrightPath Academy",
@@ -114,7 +114,7 @@ def test_seed_adds_catalog_and_agents_idempotently(clean_db: Engine) -> None:
             "Owen — Outreach",
             "outreach",
             "active",
-            ["email.send", "knowledge.search"],
+            ["email.send", "knowledge.search", "lead.read"],
         ),
     ]
 
