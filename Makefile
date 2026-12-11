@@ -1,0 +1,66 @@
+# AI Sales Workforce — local developer commands (macOS, Stage A). See README.md.
+BREW      ?= /opt/homebrew/bin/brew
+PG        := postgresql@18
+PG_BIN     = $(shell $(BREW) --prefix $(PG))/bin
+API_DIR   := services/api
+WEB_DIR   := apps/web
+API_PORT  ?= 8000
+WEB_PORT  ?= 3000
+
+.PHONY: help setup services dev-api dev-web migrate test test-api test-web lint format \
+        reset teardown check-secrets
+
+help:
+	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  %-14s %s\n", $$1, $$2}'
+
+setup: ## Install deps, start local services, create DBs, migrate (idempotent)
+	@command -v uv >/dev/null || (echo 'uv is required: https://docs.astral.sh/uv/' && exit 1)
+	@command -v node >/dev/null || (echo 'Node.js is required (see .nvmrc)' && exit 1)
+	$(BREW) list $(PG) pgvector mailpit >/dev/null 2>&1 || $(BREW) install $(PG) pgvector mailpit
+	$(MAKE) services
+	scripts/db-setup.sh
+	@test -f .env || (cp .env.example .env && echo "created .env from .env.example")
+	cd $(API_DIR) && uv sync
+	cd $(WEB_DIR) && npm ci
+	$(MAKE) migrate
+
+services: ## Start Postgres and Mailpit (Homebrew services)
+	$(BREW) services start $(PG)
+	$(BREW) services start mailpit
+
+dev-api: ## Run the API on :8000 with reload
+	cd $(API_DIR) && uv run uvicorn app.main:create_app --factory --reload --port $(API_PORT)
+
+dev-web: ## Run the web app on :3000
+	cd $(WEB_DIR) && npm run dev -- --port $(WEB_PORT)
+
+migrate: ## Apply database migrations to the dev database
+	cd $(API_DIR) && uv run alembic upgrade head
+
+test: test-api test-web ## Run all tests
+
+test-api:
+	cd $(API_DIR) && uv run pytest -q
+
+test-web:
+	cd $(WEB_DIR) && npm test
+
+lint: ## Lint, format-check and type-check everything
+	cd $(API_DIR) && uv run ruff check . && uv run ruff format --check . && uv run mypy app
+	cd $(WEB_DIR) && npm run lint && npm run format && npm run typecheck
+
+format: ## Auto-format code
+	cd $(API_DIR) && uv run ruff check --fix . && uv run ruff format .
+	cd $(WEB_DIR) && npx prettier --write src
+
+reset: ## Drop and recreate the dev database, then migrate (DESTROYS local dev data)
+	$(PG_BIN)/psql -h localhost -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS aisw_dev WITH (FORCE)"
+	scripts/db-setup.sh
+	$(MAKE) migrate
+
+teardown: ## Stop local services (data is kept)
+	-$(BREW) services stop $(PG)
+	-$(BREW) services stop mailpit
+
+check-secrets: ## Fail if secrets or .env files are tracked
+	scripts/check-secrets.sh
