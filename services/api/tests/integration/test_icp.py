@@ -151,3 +151,16 @@ def test_other_tenants_business_is_404(api) -> None:  # type: ignore[no-untyped-
     assert other.get(f"/api/v1/businesses/{b['id']}/icp", headers=hb).status_code == 404
     assert _save(other, hb, b, ICP).status_code == 404
     assert other.get(f"/api/v1/businesses/{b['id']}/icp/versions", headers=hb).status_code == 404
+
+
+def test_weighted_criterion_must_be_configured(api) -> None:  # type: ignore[no-untyped-def]
+    c, h, b, _ = _setup(api)
+    r = _save(c, h, b, {**ICP, "role": {"title_keywords": []}})
+    assert r.status_code == 422
+    err = r.json()["error"]
+    assert err["code"] == "CRITERION_NOT_CONFIGURED"
+    assert err["details"][0]["field"] == "role"
+    weights = {"company_fit": 30, "need": 25, "role": 0, "timing": 25, "commercial": 15,
+               "data_confidence": 5}  # fmt: skip
+    body = {**ICP, "role": {"title_keywords": []}, "weights": weights}
+    assert _save(c, h, b, body).status_code == 201

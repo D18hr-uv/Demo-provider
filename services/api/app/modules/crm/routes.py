@@ -1,5 +1,5 @@
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 
@@ -29,11 +29,13 @@ def list_leads(
     stage: str | None = None,
     owner_id: uuid.UUID | None = None,
     source_id: uuid.UUID | None = None,
+    result: Literal["qualified", "needs_research", "not_qualified", "excluded", "unscored"]
+    | None = None,
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> dict[str, Any]:
     items, total = service.list_leads(
-        db, ctx.tenant_id, q, stage, owner_id, source_id, limit, offset
+        db, ctx.tenant_id, q, stage, owner_id, source_id, limit, offset, result
     )
     return {
         "data": [i.model_dump(mode="json") for i in items],

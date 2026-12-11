@@ -88,6 +88,19 @@ def check_rules(rules: IcpRules) -> None:
     if total != 100:
         raise _refuse("WEIGHTS_INVALID", f"Weights must add up to 100 (they add up to {total}).",
                       "weights")  # fmt: skip
+    fit = rules.company_fit
+    configured = {
+        "company_fit": bool(fit.industries or fit.countries)
+        or fit.employee_min is not None
+        or fit.employee_max is not None,
+        "role": bool(rules.role.title_keywords),
+        "need": bool(rules.need.keywords),
+    }
+    for criterion, ok in configured.items():
+        if getattr(rules.weights, criterion) > 0 and not ok:
+            raise _refuse("CRITERION_NOT_CONFIGURED",
+                          f"'{criterion}' has a weight but nothing to match; add values or set "
+                          "its weight to 0.", criterion)  # fmt: skip
     for n, ex in enumerate(rules.exclusions):
         where = f"exclusions[{n}].field"
         name = ex.field.lower()

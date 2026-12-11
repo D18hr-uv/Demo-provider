@@ -97,6 +97,17 @@ class SourceOut(BaseModel):
     provenance: dict[str, Any]
 
 
+class LatestScoreOut(BaseModel):
+    id: uuid.UUID
+    score: int
+    scale: int
+    confidence: float
+    result: str
+    effective_result: str
+    rule_version: int
+    created_at: datetime
+
+
 class LeadOut(BaseModel):
     id: uuid.UUID
     business_id: uuid.UUID | None
@@ -108,6 +119,7 @@ class LeadOut(BaseModel):
     company: CompanyOut | None
     source: SourceOut
     source_ref: str | None
+    latest_score: LatestScoreOut | None = None
     created_at: datetime
     updated_at: datetime
 

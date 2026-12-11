@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 
 from app.core.envelope import ok
 from app.modules.identity.dependencies import DbDep
@@ -12,6 +12,8 @@ from app.modules.tenants.dependencies import TenantContext, require_permission
 router = APIRouter(tags=["qualification"])
 IcpReader = Annotated[TenantContext, Depends(require_permission("icp.read"))]
 IcpManager = Annotated[TenantContext, Depends(require_permission("icp.manage"))]
+LeadReader = Annotated[TenantContext, Depends(require_permission("lead.read"))]
+Qualifier = Annotated[TenantContext, Depends(require_permission("lead.qualify"))]
 
 
 @router.get("/businesses/{business_id}/icp")
@@ -30,3 +32,16 @@ def list_versions(business_id: uuid.UUID, ctx: IcpReader, db: DbDep) -> dict[str
     return ok(
         [v.model_dump(mode="json") for v in service.list_versions(db, ctx.tenant_id, business_id)]
     )
+
+
+@router.post("/leads/{lead_id}/qualify", status_code=201)
+def qualify(lead_id: uuid.UUID, ctx: Qualifier, db: DbDep, response: Response) -> dict[str, Any]:
+    score, created = service.qualify(db, ctx, lead_id)
+    if not created:
+        response.status_code = 200
+    return ok(score.model_dump(mode="json"))
+
+
+@router.get("/leads/{lead_id}/scores")
+def list_scores(lead_id: uuid.UUID, ctx: LeadReader, db: DbDep) -> dict[str, Any]:
+    return ok([s.model_dump(mode="json") for s in service.list_scores(db, ctx.tenant_id, lead_id)])

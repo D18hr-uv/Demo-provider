@@ -183,6 +183,10 @@ class Lead(IdMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
     jurisdiction: Mapped[str | None] = mapped_column(Text)
+    # Denormalised pointer to the newest lead_scores row and its effective result (after any
+    # human override) so the lead list can filter without re-deriving history.
+    latest_score_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    qualification: Mapped[str | None] = mapped_column(Text, index=True)
 
     contact: Mapped[Contact] = relationship(viewonly=True, lazy="joined")
     company: Mapped[Company | None] = relationship(viewonly=True, lazy="joined")

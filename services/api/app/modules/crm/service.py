@@ -16,6 +16,7 @@ from app.modules.crm.schemas import (
     ActivityOut,
     CompanyOut,
     ContactOut,
+    LatestScoreOut,
     LeadCreate,
     LeadOut,
     LeadUpdate,
@@ -24,6 +25,7 @@ from app.modules.crm.schemas import (
     StageOut,
 )
 from app.modules.identity.models import User
+from app.modules.qualification.models import LeadScore
 from app.modules.tenants.dependencies import TenantContext
 from app.modules.tenants.models import Membership, Tenant
 
@@ -232,7 +234,32 @@ def contact_out(c: Contact) -> ContactOut:
     )
 
 
-def to_out(lead: Lead, owners: dict[uuid.UUID, str]) -> LeadOut:
+def _scores(db: Session, leads: Sequence[Lead]) -> dict[uuid.UUID, LeadScore]:
+    ids = [lead.latest_score_id for lead in leads if lead.latest_score_id]
+    if not ids:
+        return {}
+    return {s.id: s for s in db.scalars(select(LeadScore).where(LeadScore.id.in_(ids)))}
+
+
+def _latest(lead: Lead, scores: dict[uuid.UUID, LeadScore]) -> LatestScoreOut | None:
+    s = scores.get(lead.latest_score_id) if lead.latest_score_id else None
+    if s is None:
+        return None
+    return LatestScoreOut(
+        id=s.id,
+        score=s.score,
+        scale=s.scale,
+        confidence=float(s.confidence),
+        result=s.result,
+        effective_result=lead.qualification or s.result,
+        rule_version=s.rule_version,
+        created_at=s.created_at,
+    )
+
+
+def to_out(
+    lead: Lead, owners: dict[uuid.UUID, str], scores: dict[uuid.UUID, LeadScore] | None = None
+) -> LeadOut:
     return LeadOut(
         id=lead.id,
         business_id=lead.business_id,
@@ -250,6 +277,7 @@ def to_out(lead: Lead, owners: dict[uuid.UUID, str]) -> LeadOut:
             provenance=lead.source.provenance_json,
         ),
         source_ref=lead.source_ref,
+        latest_score=_latest(lead, scores or {}),
         created_at=lead.created_at,
         updated_at=lead.updated_at,
     )
@@ -257,7 +285,7 @@ def to_out(lead: Lead, owners: dict[uuid.UUID, str]) -> LeadOut:
 
 def lead_out(db: Session, lead: Lead) -> LeadOut:
     db.refresh(lead)
-    return to_out(lead, _owner_names(db, [lead.owner_id]))
+    return to_out(lead, _owner_names(db, [lead.owner_id]), _scores(db, [lead]))
 
 
 def duplicate_error(db: Session, tenant_id: uuid.UUID, contact: Contact, field: str) -> AppError:
@@ -348,7 +376,7 @@ def require_lead(
 
 def get_lead(db: Session, tenant_id: uuid.UUID, lead_id: uuid.UUID) -> LeadOut:
     lead = require_lead(db, tenant_id, lead_id)
-    return to_out(lead, _owner_names(db, [lead.owner_id]))
+    return to_out(lead, _owner_names(db, [lead.owner_id]), _scores(db, [lead]))
 
 
 def list_leads(
@@ -360,6 +388,7 @@ def list_leads(
     source_id: uuid.UUID | None,
     limit: int,
     offset: int,
+    result: str | None = None,
 ) -> tuple[list[LeadOut], int]:
     ensure_pipeline(db, tenant_id)
     conditions: list[Any] = [Lead.tenant_id == tenant_id]
@@ -381,6 +410,10 @@ def list_leads(
         conditions.append(Lead.owner_id == owner_id)
     if source_id:
         conditions.append(Lead.source_id == source_id)
+    if result == "unscored":
+        conditions.append(Lead.qualification.is_(None))
+    elif result:
+        conditions.append(Lead.qualification == result)
     base = (
         select(Lead.id)
         .join(Contact, (Contact.id == Lead.contact_id) & (Contact.tenant_id == Lead.tenant_id))
@@ -400,7 +433,8 @@ def list_leads(
     by_id = {lead.id: lead for lead in db.scalars(select(Lead).where(Lead.id.in_(ids))).unique()}
     leads = [by_id[i] for i in ids]
     owners = _owner_names(db, [lead.owner_id for lead in leads])
-    return [to_out(lead, owners) for lead in leads], total
+    scores = _scores(db, leads)
+    return [to_out(lead, owners, scores) for lead in leads], total
 
 
 def _require_member(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> str:

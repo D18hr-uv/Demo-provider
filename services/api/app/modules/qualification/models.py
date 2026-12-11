@@ -1,16 +1,19 @@
 """FR-LEAD-008/009: ICP versions, append-only lead scores and human overrides."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
     Integer,
+    Numeric,
     Text,
     UniqueConstraint,
     func,
@@ -60,4 +63,87 @@ class IcpProfile(IdMixin, Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class LeadScore(IdMixin, Base):
+    """FR-LEAD-009: append-only score history (a trigger rejects UPDATE)."""
+
+    __tablename__ = "lead_scores"
+    __table_args__ = (
+        UniqueConstraint("id", "tenant_id", name="uq_lead_scores_id_tenant"),
+        ForeignKeyConstraint(
+            ["lead_id", "tenant_id"],
+            ["leads.id", "leads.tenant_id"],
+            name="fk_lead_scores_lead_tenant",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["icp_profile_id", "tenant_id"],
+            ["icp_profiles.id", "icp_profiles.tenant_id"],
+            name="fk_lead_scores_icp_tenant",
+        ),
+        Index("ix_lead_scores_lead", "tenant_id", "lead_id", "created_at"),
+        CheckConstraint(
+            "result IN ('qualified', 'needs_research', 'not_qualified', 'excluded')",
+            name="result_valid",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    lead_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    icp_profile_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    rule_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    engine_version: Mapped[str] = mapped_column(Text, nullable=False)
+    score: Mapped[int] = mapped_column(Integer, nullable=False)
+    scale: Mapped[int] = mapped_column(Integer, nullable=False)
+    confidence: Mapped[Decimal] = mapped_column(Numeric(3, 2), nullable=False)
+    result: Mapped[str] = mapped_column(Text, nullable=False)
+    criteria_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    missing_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    reason_codes: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    exclusions_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    missing_potential: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
+    as_of: Mapped[date] = mapped_column(Date, nullable=False)
+    input_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
+    )
+
+
+class ScoreOverride(IdMixin, Base):
+    """FR-LEAD-009 human override with reason (append-only)."""
+
+    __tablename__ = "score_overrides"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["score_id", "tenant_id"],
+            ["lead_scores.id", "lead_scores.tenant_id"],
+            name="fk_score_overrides_score_tenant",
+            ondelete="CASCADE",
+        ),
+        Index("ix_score_overrides_score", "tenant_id", "score_id", "created_at"),
+        CheckConstraint(
+            "result IN ('qualified', 'not_qualified', 'excluded')", name="result_valid"
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    score_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    lead_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    from_result: Mapped[str] = mapped_column(Text, nullable=False)
+    result: Mapped[str] = mapped_column(Text, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
     )

@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel
@@ -12,5 +12,38 @@ class IcpOut(BaseModel):
     version: int
     status: str
     rules: dict[str, Any]
+    created_by: uuid.UUID | None
+    created_at: datetime
+
+
+class OverrideOut(BaseModel):
+    id: uuid.UUID
+    from_result: str
+    result: str
+    reason: str
+    created_by: uuid.UUID | None
+    created_at: datetime
+
+
+class ScoreOut(BaseModel):
+    id: uuid.UUID
+    lead_id: uuid.UUID
+    score: int
+    scale: int
+    confidence: float
+    result: str
+    effective_result: str
+    criteria: list[dict[str, Any]]
+    missing: list[dict[str, Any]]
+    reason_codes: list[str]
+    exclusions: list[dict[str, Any]]
+    missing_potential: float
+    icp_profile_id: uuid.UUID
+    rule_version: int
+    qualify_threshold: int | None
+    engine_version: str
+    as_of: date
+    input_hash: str
+    overrides: list[OverrideOut]
     created_by: uuid.UUID | None
     created_at: datetime
