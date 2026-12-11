@@ -1,3 +1,5 @@
+import type { LatestScore } from "@/features/qualification/types";
+
 export type Stage = { code: string; label: string };
 export type PipelineStage = Stage & { id: string; order_no: number; is_terminal: boolean };
 
@@ -25,6 +27,7 @@ export type Lead = {
     provenance: Record<string, unknown>;
   };
   source_ref: string | null;
+  latest_score: LatestScore | null;
   created_at: string;
   updated_at: string;
 };

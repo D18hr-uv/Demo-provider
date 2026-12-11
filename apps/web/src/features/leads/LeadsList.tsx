@@ -8,6 +8,8 @@ import { useSession } from "@/features/session/SessionProvider";
 import { useTenantData } from "@/lib/api/useTenantData";
 import { canImport, canWriteLeads, type Lead, type PipelineStage } from "./types";
 import { AddLeadForm } from "./AddLeadForm";
+import { RESULT_LABEL } from "@/features/qualification/explain";
+import type { Result } from "@/features/qualification/types";
 
 const PAGE = 25;
 
@@ -17,6 +19,7 @@ export function LeadsList() {
   const source = params.get("source") ?? "";
   const [q, setQ] = useState("");
   const [stage, setStage] = useState("");
+  const [result, setResult] = useState("");
   const [offset, setOffset] = useState(0);
   const [adding, setAdding] = useState(false);
   const stages = useTenantData<PipelineStage[]>(activeTenantId, "/api/v1/pipeline/stages");
@@ -25,6 +28,7 @@ export function LeadsList() {
     offset: String(offset),
     ...(q ? { q } : {}),
     ...(stage ? { stage } : {}),
+    ...(result ? { result } : {}),
     ...(source ? { source_id: source } : {}),
   }).toString();
   const leads = useTenantData<Lead[]>(activeTenantId, `/api/v1/leads?${query}`);
@@ -36,6 +40,7 @@ export function LeadsList() {
     const form = new FormData(event.currentTarget);
     setQ(String(form.get("q") ?? "").trim());
     setStage(String(form.get("stage") ?? ""));
+    setResult(String(form.get("result") ?? ""));
     setOffset(0);
   }
 
@@ -95,6 +100,18 @@ export function LeadsList() {
               </option>
             ))}
         </select>
+        <label className={ui.label} htmlFor="lead-result">
+          Qualification
+        </label>
+        <select id="lead-result" name="result" className={ui.input} defaultValue="">
+          <option value="">Any</option>
+          {(Object.keys(RESULT_LABEL) as Result[]).map((r) => (
+            <option key={r} value={r}>
+              {RESULT_LABEL[r]}
+            </option>
+          ))}
+          <option value="unscored">Not scored</option>
+        </select>
         <button className={ui.button}>Search</button>
       </form>
       {source && (
@@ -120,6 +137,7 @@ export function LeadsList() {
                     <th>Name</th>
                     <th>Company</th>
                     <th>Stage</th>
+                    <th>Qualification</th>
                     <th>Owner</th>
                     <th>Source</th>
                   </tr>
@@ -136,6 +154,19 @@ export function LeadsList() {
                       <td>{lead.company?.name ?? "—"}</td>
                       <td>
                         <span className={ui.badge}>{lead.stage.label}</span>
+                      </td>
+                      <td>
+                        {lead.latest_score ? (
+                          <>
+                            {RESULT_LABEL[lead.latest_score.effective_result]}
+                            <div className={ui.hint}>
+                              {lead.latest_score.score}/{lead.latest_score.scale} · confidence{" "}
+                              {lead.latest_score.confidence.toFixed(2)}
+                            </div>
+                          </>
+                        ) : (
+                          <span className={ui.hint}>Not scored</span>
+                        )}
                       </td>
                       <td>{lead.owner_name ?? "Unassigned"}</td>
                       <td className={ui.hint}>

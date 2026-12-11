@@ -46,6 +46,14 @@ def test_seed_qualification_once(clean_db: Engine, monkeypatch: pytest.MonkeyPat
         2 * SEED_QUALIFY
     )
 
+    scored_rows = sorted(
+        int(ref.split()[1])
+        for (ref,) in _q(clean_db, "SELECT l.source_ref FROM leads l JOIN tenants t "
+                                   "ON t.id = l.tenant_id WHERE t.name = 'Northstar Flow' "
+                                   "AND l.latest_score_id IS NOT NULL")  # fmt: skip
+    )
+    assert scored_rows == list(range(2, 2 + SEED_QUALIFY))  # first rows of the file, in order
+
     assert seed_qualification(clean_db) == 0
     assert _q(clean_db, "SELECT count(*) FROM lead_scores")[0][0] == 2 * SEED_QUALIFY
     assert _q(clean_db, "SELECT count(*) FROM icp_profiles")[0][0] == 2

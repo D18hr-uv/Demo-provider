@@ -55,6 +55,10 @@ export function BusinessDetail() {
         <h1 className={ui.h1}>{b.display_name}</h1>
         <span className={ui.badge}>{b.status}</span>
         <span className={ui.hint}>version {b.version}</span>
+        <span className={ui.spacer} />
+        <Link className={ui.link} href={`/business/${b.id}/icp`}>
+          Ideal customer profile
+        </Link>
       </div>
       <p className={ui.muted} role="status">
         {savedAt ? `Saved at ${savedAt}.` : "Edit the business identity below."}

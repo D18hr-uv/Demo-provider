@@ -7,6 +7,9 @@ import ui from "@/components/ui/ui.module.css";
 import { useSession } from "@/features/session/SessionProvider";
 import { apiRequest } from "@/lib/api/client";
 import { useTenantData } from "@/lib/api/useTenantData";
+import { QualificationPanel } from "@/features/qualification/QualificationPanel";
+import { ResearchPanel } from "@/features/qualification/ResearchPanel";
+import { canOverride, canResearch } from "@/features/qualification/types";
 import { canWriteLeads, type Activity, type Lead, type Member, type PipelineStage } from "./types";
 
 function provenance(lead: Lead): string {
@@ -47,6 +50,10 @@ export function LeadDetail() {
     );
   }
   const l = lead.result.data;
+  function refresh() {
+    lead.reload();
+    timeline.reload();
+  }
   const editable = canWriteLeads(activeMembership?.role);
 
   async function update(body: Record<string, string | null>) {
@@ -142,6 +149,19 @@ export function LeadDetail() {
           </div>
         </div>
       </section>
+      <QualificationPanel
+        tenantId={activeTenantId}
+        leadId={l.id}
+        canQualify={canResearch(activeMembership?.role)}
+        canOverride={canOverride(activeMembership?.role)}
+        onChanged={refresh}
+      />
+      <ResearchPanel
+        tenantId={activeTenantId}
+        leadId={l.id}
+        canEdit={canResearch(activeMembership?.role)}
+        onChanged={refresh}
+      />
       <section className={ui.card} aria-labelledby="timeline-h">
         <h2 id="timeline-h" className={ui.h2}>
           Timeline

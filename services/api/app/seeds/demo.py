@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, Integer, func, select
 from sqlalchemy.orm import Session
 
 from app.modules.agents.models import Agent
@@ -278,7 +278,12 @@ def seed_qualification(engine: Engine) -> int:
             leads = db.scalars(
                 select(Lead)
                 .where(Lead.tenant_id == tenant_id, Lead.business_id == business_id)
-                .order_by(Lead.created_at, Lead.source_ref, Lead.id)
+                .order_by(
+                    Lead.created_at,
+                    # 'row 10' must sort after 'row 2': order by the row number, not the text
+                    func.substring(Lead.source_ref, "[0-9]+").cast(Integer),
+                    Lead.id,
+                )
                 .limit(SEED_QUALIFY)
             ).all()
             for lead in leads:
