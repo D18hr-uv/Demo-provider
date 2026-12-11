@@ -15,7 +15,8 @@ Build design: `docs/superpowers/specs/2026-12-11-stage-a-prototype-design.md`.
 | P2 | Products, dated prices, claims, agents with versions, tool grants, policy decisions | done |
 | P3 | Knowledge: upload, isolated parsing, chunks, hybrid search with citations, abstention, versions, delete | done |
 | P4 | Leads & CRM: CSV import (mapping, dry-run, duplicate review, idempotent commit, undo), lead list/detail, timeline, pipeline | done |
-| P5–P11 | Research & qualification → … → investor readiness | planned |
+| P5 | Research & qualification: research evidence (CRM record + SIMULATED prepared evidence), versioned ICP with hard exclusions, deterministic explainable score, human override, evaluation set (`make eval`) | done |
+| P6–P11 | Agent orchestration & approvals → … → investor readiness | planned |
 
 ## Capability modes
 
