@@ -24,3 +24,5 @@ next-env.d.ts
 storage/
 *.dump
 .DS_Store
+# browser automation artefacts
+.playwright-mcp/
