@@ -40,3 +40,16 @@ class RunOut(BaseModel):
     ended_at: datetime | None
     steps: list[StepOut]
     pending_approval: dict[str, Any] | None
+
+
+class ApproveIn(BaseModel):
+    payload_hash: str
+    reason: str | None = None
+
+
+class RejectIn(BaseModel):
+    reason: str
+
+
+class ReviseIn(BaseModel):
+    changes: dict[str, Any]

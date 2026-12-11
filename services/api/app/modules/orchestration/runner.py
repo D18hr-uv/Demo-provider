@@ -20,7 +20,7 @@ from app.modules.businesses.models import BusinessProfile
 from app.modules.crm import service as crm
 from app.modules.governance.schemas import EvaluateIn
 from app.modules.governance.service import evaluate_action
-from app.modules.orchestration import executors, planner
+from app.modules.orchestration import approvals, executors, planner
 from app.modules.orchestration.models import TERMINAL, AgentRun, ToolExecution
 from app.modules.orchestration.service import add_step
 from app.modules.orchestration.tasks import utcnow
@@ -104,11 +104,62 @@ def _finish(
 
 
 def _gate_approval(
-    db: Session, run: AgentRun, call: dict[str, Any], data: dict[str, Any], decision: Any
+    db: Session,
+    run: AgentRun,
+    agent: Agent,
+    call: dict[str, Any],
+    data: dict[str, Any],
+    decision: Any,
 ) -> dict[str, Any] | None:
-    """REQUIRE_APPROVAL: wait for a human (approvals are bound to the payload in Task 5)."""
+    """REQUIRE_APPROVAL. Returns the approved input to execute, or None to skip the action.
+
+    Waiting raises ``_Stop``. Before anything runs: expiry, payload integrity and agent version
+    are re-checked (policy was re-evaluated just before this call).
+    """
+    tool = call["tool_name"]
+    current = approvals.current_for(db, run)
+    if current is not None and current.status == "approved":
+        if current.expires_at <= approvals.now():
+            current.status = "expired"
+        elif approvals.payload_hash(current.payload_json) != current.payload_hash:
+            _finish(db, run, "failed", approvals.now(), "APPROVAL_INVALID")
+        elif current.payload_json.get("agent_version") != agent.current_version:
+            current.status = "invalidated"  # the agent changed: ask again for the new version
+            db.flush()
+            current = None
+        else:
+            return dict(current.payload_json["input"])
+    if current is not None and current.status == "pending":
+        if current.expires_at > approvals.now():
+            run.status = "waiting_approval"
+            raise _Stop
+        current.status = "expired"
+    if current is not None and current.status in ("rejected", "expired", "cancelled"):
+        add_step(
+            db,
+            run,
+            "skipped",
+            f"Not done: the approval was {current.status}.",
+            tool_name=tool,
+            data={"approval_id": str(current.id), "status": current.status},
+        )
+        return None
+    policy = {
+        "outcome": decision.outcome,
+        "reason_codes": decision.reason_codes,
+        "policy_version": decision.policy_version,
+    }
+    payload = approvals.build_payload(run, agent, tool, data)
+    row = approvals.create(db, run, tool, payload, policy, decision.decision_id)
+    add_step(
+        db,
+        run,
+        "approval_requested",
+        f"Waiting for a person to approve {tool}.",
+        tool_name=tool,
+        data={"approval_id": str(row.id), "payload_hash": row.payload_hash},
+    )
     run.status = "waiting_approval"
-    add_step(db, run, "approval_requested", "Waiting for approval.", tool_name=call["tool_name"])
     raise _Stop
 
 
@@ -132,8 +183,14 @@ def _step(db: Session, run_id: uuid.UUID, now: datetime) -> None:
     if run is None or run.status in TERMINAL:
         raise _Stop
     if run.status == "queued":
+        resumed = run.started_at is not None
         run.status, run.started_at = "running", run.started_at or now
-        add_step(db, run, "started", "Run started.")
+        add_step(
+            db,
+            run,
+            "resumed" if resumed else "started",
+            "Run resumed." if resumed else "Run started.",
+        )
     if run.status != "running":
         raise _Stop
     agent = db.scalar(select(Agent).where(Agent.id == run.agent_id))
@@ -197,9 +254,9 @@ def _step(db: Session, run_id: uuid.UUID, now: datetime) -> None:
     if decision.outcome == "DENY":
         _on_deny(db, run, call, decision, now)
     if decision.outcome == "REQUIRE_APPROVAL":
-        approved = _gate_approval(db, run, call, data, decision)
+        approved = _gate_approval(db, run, agent, call, data, decision)
         if approved is None:
-            run.cursor += 1  # skipped (rejected / expired)
+            run.cursor += 1  # skipped (rejected / expired / cancelled)
             return
         data = approved
     _execute(db, run, call["tool_name"], data, now)

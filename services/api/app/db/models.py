@@ -11,6 +11,7 @@ from app.modules.lead_imports.models import LeadImport, LeadImportRow
 from app.modules.orchestration.models import (
     AgentRun,
     AgentRunStep,
+    ApprovalRequest,
     SimulatedMessage,
     Task,
     ToolExecution,
@@ -47,6 +48,7 @@ __all__ = [
     "Membership",
     "AgentRun",
     "AgentRunStep",
+    "ApprovalRequest",
     "SimulatedMessage",
     "Task",
     "ToolExecution",

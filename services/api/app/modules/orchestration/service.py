@@ -12,7 +12,7 @@ from app.modules.agents.service import require_agent
 from app.modules.crm import service as crm
 from app.modules.crm.models import Contact, Lead
 from app.modules.orchestration import tasks
-from app.modules.orchestration.models import AgentRun, AgentRunStep
+from app.modules.orchestration.models import AgentRun, AgentRunStep, ApprovalRequest
 from app.modules.orchestration.schemas import RunOut, StepOut
 from app.modules.tenants.dependencies import TenantContext
 
@@ -92,10 +92,17 @@ def add_step(
 
 
 def pending_approval(db: Session, run: AgentRun) -> dict[str, Any] | None:
-    return None  # filled in by approvals (Task 5)
+    from app.modules.orchestration import approvals
+
+    row = db.scalar(
+        select(ApprovalRequest)
+        .where(ApprovalRequest.run_id == run.id, ApprovalRequest.status == "pending")
+        .order_by(ApprovalRequest.requested_at.desc())
+    )
+    return approvals.approval_out(db, row) if row else None
 
 
-def run_out(db: Session, run: AgentRun, with_steps: bool = True) -> RunOut:
+def names_for(db: Session, run: AgentRun) -> tuple[str, str | None]:
     agent_name = db.scalar(select(Agent.name).where(Agent.id == run.agent_id)) or ""
     lead_name = (
         db.scalar(
@@ -106,6 +113,11 @@ def run_out(db: Session, run: AgentRun, with_steps: bool = True) -> RunOut:
         if run.lead_id
         else None
     )
+    return agent_name, lead_name
+
+
+def run_out(db: Session, run: AgentRun, with_steps: bool = True) -> RunOut:
+    agent_name, lead_name = names_for(db, run)
     steps = (
         db.scalars(
             select(AgentRunStep)

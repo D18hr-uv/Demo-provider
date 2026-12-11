@@ -5,13 +5,15 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request
 
 from app.core.envelope import ok
 from app.modules.identity.dependencies import DbDep
-from app.modules.orchestration import service
-from app.modules.orchestration.schemas import RunStart
+from app.modules.orchestration import approvals, service
+from app.modules.orchestration.schemas import ApproveIn, RejectIn, ReviseIn, RunStart
 from app.modules.tenants.dependencies import TenantContext, require_permission
 
 router = APIRouter(tags=["orchestration"])
 Reader = Annotated[TenantContext, Depends(require_permission("agent.read"))]
 Runner = Annotated[TenantContext, Depends(require_permission("agent.run"))]
+ApprovalReader = Annotated[TenantContext, Depends(require_permission("approval.read"))]
+Approver = Annotated[TenantContext, Depends(require_permission("approval.decide"))]
 
 
 def kick_worker(request: Request, background: BackgroundTasks) -> None:
@@ -55,3 +57,46 @@ def list_runs(ctx: Reader, db: DbDep, lead_id: uuid.UUID | None = None) -> dict[
 @router.get("/agent-runs/{run_id}")
 def get_run(run_id: uuid.UUID, ctx: Reader, db: DbDep) -> dict[str, Any]:
     return ok(service.get_run(db, ctx.tenant_id, run_id).model_dump(mode="json"))
+
+
+@router.get("/approvals")
+def list_approvals(ctx: ApprovalReader, db: DbDep, status: str = "pending") -> dict[str, Any]:
+    return ok(approvals.list_approvals(db, ctx.tenant_id, None if status == "all" else status))
+
+
+@router.get("/approvals/{approval_id}")
+def get_approval(approval_id: uuid.UUID, ctx: ApprovalReader, db: DbDep) -> dict[str, Any]:
+    return ok(approvals.approval_out(db, approvals.require(db, ctx.tenant_id, approval_id)))
+
+
+@router.post("/approvals/{approval_id}/approve")
+def approve(
+    approval_id: uuid.UUID,
+    body: ApproveIn,
+    request: Request,
+    background: BackgroundTasks,
+    ctx: Approver,
+    db: DbDep,
+) -> dict[str, Any]:
+    out = approvals.approve(db, ctx, approval_id, body.payload_hash, body.reason)
+    kick_worker(request, background)
+    return ok(out)
+
+
+@router.post("/approvals/{approval_id}/reject")
+def reject(
+    approval_id: uuid.UUID,
+    body: RejectIn,
+    request: Request,
+    background: BackgroundTasks,
+    ctx: Approver,
+    db: DbDep,
+) -> dict[str, Any]:
+    out = approvals.reject(db, ctx, approval_id, body.reason)
+    kick_worker(request, background)
+    return ok(out)
+
+
+@router.post("/approvals/{approval_id}/revise", status_code=201)
+def revise(approval_id: uuid.UUID, body: ReviseIn, ctx: Approver, db: DbDep) -> dict[str, Any]:
+    return ok(approvals.revise(db, ctx, approval_id, body.changes))
