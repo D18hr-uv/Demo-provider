@@ -375,6 +375,27 @@ def seed_runs(engine: Engine) -> int:
     return len(started)
 
 
+def seed_chat_widgets(engine: Engine) -> int:
+    """P7: turn on the website chat for every demo business. Idempotent; returns widgets created."""
+    from app.modules.conversations import chat
+
+    created = 0
+    with Session(engine) as db, db.begin():
+        user = _seed_user(db)
+        for path in sorted(SEED_DIR.glob("*.json")):
+            spec = json.loads(path.read_text())
+            tenant_id = _seed_tenant_id(db, user.id, spec["tenant"]["name"])
+            if tenant_id is None:
+                continue
+            for business_id in db.scalars(
+                select(BusinessProfile.id).where(BusinessProfile.tenant_id == tenant_id)
+            ):
+                if chat.get_widget(db, tenant_id, business_id) is None:
+                    chat.set_widget(db, tenant_id, business_id, True)
+                    created += 1
+    return created
+
+
 def main() -> None:
     from app.core.config import get_settings
     from app.db.session import get_engine
@@ -389,10 +410,11 @@ def main() -> None:
     leads = seed_leads(engine)
     scores = seed_qualification(engine)
     runs = seed_runs(engine)
+    widgets = seed_chat_widgets(engine)
     engine.dispose()
     print(
         f"seed: created={result.created} existing={result.existing} documents={docs} "
-        f"leads={leads} scores={scores} runs={runs} "
+        f"leads={leads} scores={scores} runs={runs} widgets={widgets} "
         f"(login {SEED_EMAIL})"
     )
 

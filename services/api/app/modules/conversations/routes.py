@@ -10,8 +10,6 @@ from app.core.envelope import ok
 from app.core.errors import AppError, not_found
 from app.modules.conversations import inbound, service, suppression
 from app.modules.conversations.models import Message, SuppressionRecord
-from app.modules.crm import service as crm
-from app.modules.crm.models import Contact
 from app.modules.conversations.schemas import (
     ConversationOpen,
     ConversationPatch,
@@ -22,6 +20,8 @@ from app.modules.conversations.schemas import (
     SuppressIn,
     SuppressionOut,
 )
+from app.modules.crm import service as crm
+from app.modules.crm.models import Contact
 from app.modules.identity.dependencies import DbDep
 from app.modules.orchestration import routes as orchestration_routes
 from app.modules.tenants.dependencies import TenantContext, require_permission

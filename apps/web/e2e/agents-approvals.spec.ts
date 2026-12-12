@@ -28,7 +28,7 @@ async function signUp(page: Page, id: string): Promise<string> {
   return tenants.data[0].id as string;
 }
 
-test("run an outreach agent, edit and approve its email, see it sent once (simulated)", async ({
+test("run an outreach agent, edit and approve its email, see it queued once for Mailpit", async ({
   page,
 }) => {
   const id = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
@@ -73,7 +73,7 @@ test("run an outreach agent, edit and approve its email, see it sent once (simul
   await page.getByRole("link", { name: "Approvals", exact: true }).click();
   const card = page.getByTestId("approval-card");
   await expect(card).toHaveCount(1);
-  await expect(card).toContainText("SIMULATED");
+  await expect(card).toContainText("LOCAL");
   await expect(card).toContainText("needs a person's approval");
   await card.getByRole("button", { name: "Edit and resubmit" }).click();
   await field(card, "Subject").fill(`A quick idea for Kestrel ${id}`);
@@ -88,9 +88,9 @@ test("run an outreach agent, edit and approve its email, see it sent once (simul
   await page.getByTestId("agent-runs").getByRole("link", { name: "Aarav Mehta" }).click();
   await expect(page.getByTestId("run-status")).toHaveText("Completed", { timeout: 15_000 });
   const steps = page.getByTestId("run-steps");
-  await expect(steps).toContainText("SIMULATED");
+  await expect(steps).toContainText("LOCAL");
   await expect(steps).toContainText("Policy: needs approval");
-  await expect(steps.getByText(/Email sent to/)).toHaveCount(1);
+  await expect(steps.getByText(/queued for the local Mailpit inbox/)).toHaveCount(1);
 });
 
 test("emergency stop shows a banner on every page and can be lifted", async ({ page }) => {

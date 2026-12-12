@@ -1,10 +1,12 @@
-"use client";
-
-import { useParams } from "next/navigation";
-import { ChatWidget } from "@/features/webchat/ChatWidget";
+import { Suspense } from "react";
+import ui from "@/components/ui/ui.module.css";
+import { PublicChat } from "@/features/webchat/PublicChat";
 
 /** Public website chat: no sign-in; the widget key is the only credential. */
 export default function PublicChatPage() {
-  const { key } = useParams<{ key: string }>();
-  return <ChatWidget widgetKey={key} />;
+  return (
+    <Suspense fallback={<main className={ui.page} />}>
+      <PublicChat />
+    </Suspense>
+  );
 }

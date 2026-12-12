@@ -71,3 +71,13 @@ def test_reseed_adds_missing_seed_grants(clean_db: Engine) -> None:
         ("Dev — Follow-up", ["crm.note.create", "knowledge.search", "lead.read"]),
         ("Owen — Outreach", ["email.send", "knowledge.search", "lead.read"]),
     ]
+
+
+def test_seed_chat_widgets_once(clean_db: Engine) -> None:
+    from app.seeds.demo import seed_chat_widgets
+
+    with Session(clean_db) as db, db.begin():
+        seed_demo(db)
+    assert seed_chat_widgets(clean_db) == 2
+    assert seed_chat_widgets(clean_db) == 0
+    assert _q(clean_db, "SELECT count(*) FROM chat_widgets WHERE enabled") == [(2,)]

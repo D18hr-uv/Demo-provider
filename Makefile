@@ -16,7 +16,8 @@ help:
 setup: ## Install deps, start local services, create DBs, migrate (idempotent)
 	@command -v uv >/dev/null || (echo 'uv is required: https://docs.astral.sh/uv/' && exit 1)
 	@command -v node >/dev/null || (echo 'Node.js is required (see .nvmrc)' && exit 1)
-	$(BREW) list $(PG) pgvector mailpit >/dev/null 2>&1 || $(BREW) install $(PG) pgvector mailpit
+	$(BREW) list $(PG) pgvector >/dev/null 2>&1 || $(BREW) install $(PG) pgvector
+	@command -v mailpit >/dev/null || $(BREW) list mailpit >/dev/null 2>&1 || $(BREW) install mailpit
 	$(MAKE) services
 	scripts/db-setup.sh
 	@test -f .env || (cp .env.example .env && echo "created .env from .env.example")
@@ -24,9 +25,9 @@ setup: ## Install deps, start local services, create DBs, migrate (idempotent)
 	cd $(WEB_DIR) && npm ci
 	$(MAKE) migrate
 
-services: ## Start Postgres and Mailpit (Homebrew services)
+services: ## Start Postgres and Mailpit (Homebrew services; a Mailpit already listening on :1025 is reused)
 	$(BREW) services start $(PG)
-	$(BREW) services start mailpit
+	@nc -z localhost 1025 2>/dev/null && echo "mailpit: already running on :1025" || $(BREW) services start mailpit
 
 dev-api: ## Run the API on :8000 with reload
 	cd $(API_DIR) && uv run uvicorn app.main:create_app --factory --reload --port $(API_PORT)
