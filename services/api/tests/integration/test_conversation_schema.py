@@ -81,10 +81,14 @@ def test_suppression_is_append_only(api, clean_db: Engine) -> None:  # type: ign
 
 def test_webhook_event_unique_per_provider(clean_db: Engine) -> None:
     with Session(clean_db) as db, db.begin():
-        db.add(WebhookEvent(provider="local-email", event_id="e1", verified=True, status="processed"))
+        db.add(
+            WebhookEvent(provider="local-email", event_id="e1", verified=True, status="processed")
+        )
         db.add(WebhookEvent(provider="other", event_id="e1", verified=True, status="processed"))
     with pytest.raises(IntegrityError), Session(clean_db) as db, db.begin():
-        db.add(WebhookEvent(provider="local-email", event_id="e1", verified=True, status="duplicate"))
+        db.add(
+            WebhookEvent(provider="local-email", event_id="e1", verified=True, status="duplicate")
+        )
 
 
 def test_activity_accepts_contact_actor(api, clean_db: Engine) -> None:  # type: ignore[no-untyped-def]

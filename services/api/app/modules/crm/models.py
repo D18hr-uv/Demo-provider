@@ -200,7 +200,10 @@ class Activity(IdMixin, Base):
     __tablename__ = "activities"
     __table_args__ = (
         Index("ix_activities_entity", "tenant_id", "entity_type", "entity_id", "occurred_at"),
-        CheckConstraint("actor_type IN ('user', 'system', 'agent', 'contact', 'visitor')", name="actor_type_valid"),
+        CheckConstraint(
+            "actor_type IN ('user', 'system', 'agent', 'contact', 'visitor')",
+            name="actor_type_valid",
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = _tenant_fk()
