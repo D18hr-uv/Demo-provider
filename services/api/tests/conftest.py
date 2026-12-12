@@ -17,6 +17,12 @@ TEST_DB_URL = os.environ.get(
 
 # Every application table except system_metadata, children first.
 APP_TABLES = [
+    "webhook_events",
+    "suppression_records",
+    "communication_attempts",
+    "messages",
+    "conversations",
+    "chat_widgets",
     "emergency_stops",
     "approval_requests",
     "simulated_outbox",

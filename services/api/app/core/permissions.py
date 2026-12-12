@@ -29,6 +29,11 @@ PERMISSION_ROLES: dict[str, frozenset[str]] = {
     "lead.score_override": frozenset({"owner", "admin", "sales_manager"}),
     "icp.read": ALL_ROLES,
     "icp.manage": frozenset({"owner", "admin", "sales_manager"}),
+    "conversation.read": ALL_ROLES,
+    "conversation.send": frozenset({"owner", "admin", "sales_manager", "sales_member"}),
+    "suppression.read": frozenset({"owner", "admin", "sales_manager"}),
+    "suppression.manage": frozenset({"owner", "admin", "sales_manager"}),
+    "chat.configure": MANAGERS,
 }
 
 
