@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from app.adapters.channels import CHANNEL_MODES
 from app.modules.conversations.models import CommunicationAttempt, Conversation, Message
 from app.modules.orchestration import tasks
 from app.modules.orchestration.models import Task
@@ -44,7 +45,7 @@ def queue_message(
             subject="Hello",
             body="Body",
             status="queued",
-            provider_mode="LOCAL",
+            provider_mode=CHANNEL_MODES[channel],
         )
         db.add(msg)
         db.flush()
@@ -53,7 +54,7 @@ def queue_message(
             message_id=msg.id,
             channel=channel,
             recipient=to or s["lead"]["contact"]["email"],
-            provider_mode="LOCAL",
+            provider_mode=CHANNEL_MODES[channel],
             idempotency_key=f"msg:{msg.id}",
         )
         db.add(att)

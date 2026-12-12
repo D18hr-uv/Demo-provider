@@ -1,4 +1,5 @@
-"""Agent worker (P6-08): claim leased tasks, advance runs, retry with backoff, recover crashes.
+"""Worker (P6-08, P7): claim leased tasks — advance agent runs, dispatch outbound messages —
+retry with backoff, recover crashes.
 
 Run: ``make worker`` (loops; also processes queued knowledge jobs). The API additionally kicks
 ``run_pending`` after each request that queues work, so the demo works without the loop; the
@@ -15,6 +16,8 @@ from types import FrameType
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from app.modules.conversations import dispatcher
+from app.modules.conversations.suppression import SEND_TASK
 from app.modules.orchestration import runner, tasks
 from app.modules.orchestration.models import TERMINAL, AgentRun, ApprovalRequest
 from app.modules.orchestration.service import RUN_TASK, add_step
@@ -69,16 +72,22 @@ def run_pending(engine: Engine, now: datetime | None = None, limit: int = 10) ->
     for gone in result.gave_up:
         if gone.kind == RUN_TASK:
             _fail_run(engine, gone.ref_id, "WORKER_GAVE_UP", now)
+        if gone.kind == SEND_TASK:
+            dispatcher.fail_message(engine, gone.ref_id, "SEND_FAILED")
     for task in result.claimed:
         try:
             if task.kind == RUN_TASK:
                 runner.advance(engine, task.ref_id)
+            if task.kind == SEND_TASK:
+                dispatcher.dispatch(engine, task.ref_id)
             tasks.complete(engine, task.id, now)
         except Exception as exc:  # noqa: BLE001 — any failure is retried, then recorded
             log.warning("task %s failed: %s", task.id, exc)
             if tasks.fail_or_retry(engine, task.id, type(exc).__name__, now) == "failed":
                 if task.kind == RUN_TASK:
                     _fail_run(engine, task.ref_id, "WORKER_FAILED", now)
+                if task.kind == SEND_TASK:
+                    dispatcher.fail_message(engine, task.ref_id, "SEND_FAILED")
     return len(result.claimed)
 
 
