@@ -101,3 +101,18 @@ class IngestOut(BaseModel):
     conversation_id: uuid.UUID | None
     intent: str | None
     message_id: uuid.UUID | None
+
+
+class SuppressIn(_In):
+    lead_id: uuid.UUID
+    reason: Literal["opt_out", "objection", "complaint", "manual"] = "manual"
+
+
+class SuppressionOut(BaseModel):
+    id: uuid.UUID
+    channel: str
+    reason: str
+    source: str
+    contact_id: uuid.UUID | None
+    contact_name: str | None
+    created_at: datetime

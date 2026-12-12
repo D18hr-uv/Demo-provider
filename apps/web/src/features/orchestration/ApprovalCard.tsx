@@ -114,6 +114,13 @@ export function ApprovalCard({
           Simulated: approving records what would be sent. Nothing leaves this computer.
         </p>
       )}
+      {a.provider_mode === "LOCAL" && a.tool_name === "email.send" && (
+        <p className={ui.hint}>
+          Local: approving sends a real email to the Mailpit test inbox on this computer. An opt-out
+          footer (&quot;Reply STOP to opt out&quot;) is added, and the opt-out list is checked again
+          just before sending.
+        </p>
+      )}
       <dl className={ui.stack} data-testid="approval-preview">
         {preview.map(([key, value]) => (
           <div key={key}>

@@ -8,8 +8,10 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.envelope import ok
 from app.core.errors import AppError, not_found
-from app.modules.conversations import inbound, service
-from app.modules.conversations.models import Message
+from app.modules.conversations import inbound, service, suppression
+from app.modules.conversations.models import Message, SuppressionRecord
+from app.modules.crm import service as crm
+from app.modules.crm.models import Contact
 from app.modules.conversations.schemas import (
     ConversationOpen,
     ConversationPatch,
@@ -17,6 +19,8 @@ from app.modules.conversations.schemas import (
     IngestOut,
     MessageIn,
     SimulateReplyIn,
+    SuppressIn,
+    SuppressionOut,
 )
 from app.modules.identity.dependencies import DbDep
 from app.modules.orchestration import routes as orchestration_routes
@@ -25,6 +29,8 @@ from app.modules.tenants.dependencies import TenantContext, require_permission
 router = APIRouter(tags=["conversations"])
 Reader = Annotated[TenantContext, Depends(require_permission("conversation.read"))]
 Sender = Annotated[TenantContext, Depends(require_permission("conversation.send"))]
+SuppressionReader = Annotated[TenantContext, Depends(require_permission("suppression.read"))]
+SuppressionManager = Annotated[TenantContext, Depends(require_permission("suppression.manage"))]
 
 
 def _conv(db: DbDep, conv: Any) -> dict[str, Any]:
@@ -167,3 +173,41 @@ def simulate_reply(
     )
     result = inbound.ingest_email(db, inbound.InboundEmail(**event.model_dump()), now)
     return ok(IngestOut(**result.__dict__).model_dump(mode="json"))
+
+
+@router.post("/suppression", status_code=201)
+def record_opt_out(body: SuppressIn, ctx: SuppressionManager, db: DbDep) -> dict[str, Any]:
+    """Record an opt-out/objection for a lead's contact: every channel, effective immediately."""
+    lead = crm.require_lead(db, ctx.tenant_id, body.lead_id, for_update=True)
+    written = suppression.suppress_contact(
+        db, ctx.tenant_id, lead.contact, body.reason, "api", ctx.user_id
+    )
+    return ok({"records_written": written, "suppressed": True})
+
+
+@router.get("/suppression")
+def list_suppression(ctx: SuppressionReader, db: DbDep) -> dict[str, Any]:
+    rows = db.execute(
+        select(SuppressionRecord, Contact.full_name)
+        .outerjoin(
+            Contact,
+            (Contact.id == SuppressionRecord.contact_id)
+            & (Contact.tenant_id == SuppressionRecord.tenant_id),
+        )
+        .where(SuppressionRecord.tenant_id == ctx.tenant_id)
+        .order_by(SuppressionRecord.created_at.desc())
+        .limit(500)
+    ).all()
+    out = [
+        SuppressionOut(
+            id=r.id,
+            channel=r.channel,
+            reason=r.reason,
+            source=r.source,
+            contact_id=r.contact_id,
+            contact_name=name,
+            created_at=r.created_at,
+        ).model_dump(mode="json")
+        for r, name in rows
+    ]
+    return ok(out)

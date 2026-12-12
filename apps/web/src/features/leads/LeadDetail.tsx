@@ -7,6 +7,7 @@ import ui from "@/components/ui/ui.module.css";
 import { useSession } from "@/features/session/SessionProvider";
 import { apiRequest } from "@/lib/api/client";
 import { useTenantData } from "@/lib/api/useTenantData";
+import { LeadConversations } from "@/features/conversations/LeadConversations";
 import { LeadRuns } from "@/features/orchestration/RunPanel";
 import { QualificationPanel } from "@/features/qualification/QualificationPanel";
 import { ResearchPanel } from "@/features/qualification/ResearchPanel";
@@ -79,6 +80,7 @@ export function LeadDetail() {
           </p>
         </div>
         <span className={ui.spacer} />
+        {l.suppressed && <span className={`${ui.badge} ${ui.badgeDeny}`}>Opted out</span>}
         <span className={ui.badge} data-testid="lead-stage">
           {l.stage.label}
         </span>
@@ -162,6 +164,13 @@ export function LeadDetail() {
         leadId={l.id}
         canEdit={canResearch(activeMembership?.role)}
         onChanged={refresh}
+      />
+      <LeadConversations
+        tenantId={activeTenantId}
+        leadId={l.id}
+        role={activeMembership?.role}
+        suppressed={l.suppressed}
+        onChange={refresh}
       />
       <LeadRuns tenantId={activeTenantId} leadId={l.id} />
       <section className={ui.card} aria-labelledby="timeline-h">

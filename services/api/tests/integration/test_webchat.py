@@ -75,9 +75,7 @@ def test_config_shows_disclosure_and_privacy_notice(api, clean_db: Engine) -> No
     assert "30 days" in cfg["privacy_notice"] and cfg["retention_days"] == 30
 
 
-def test_question_answered_from_approved_knowledge(
-    api, clean_db: Engine
-) -> None:  # type: ignore[no-untyped-def]
+def test_question_answered_from_approved_knowledge(api, clean_db: Engine) -> None:  # type: ignore[no-untyped-def]
     s = setup(api)
     _knowledge(s)
     w = _widget(s)

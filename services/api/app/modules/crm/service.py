@@ -389,6 +389,9 @@ def get_lead(db: Session, tenant_id: uuid.UUID, lead_id: uuid.UUID) -> LeadOut:
         out.latest_score.evidence_changed = evidence_changed(
             db, tenant_id, scores[lead.latest_score_id]
         )
+    from app.modules.conversations.suppression import is_contact_suppressed
+
+    out.suppressed = is_contact_suppressed(db, tenant_id, lead.contact, "email")
     return out
 
 

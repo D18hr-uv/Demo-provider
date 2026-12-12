@@ -28,6 +28,7 @@ export type Lead = {
   };
   source_ref: string | null;
   latest_score: LatestScore | null;
+  suppressed: boolean;
   created_at: string;
   updated_at: string;
 };

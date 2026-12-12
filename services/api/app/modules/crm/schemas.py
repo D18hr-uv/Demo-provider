@@ -122,6 +122,7 @@ class LeadOut(BaseModel):
     source: SourceOut
     source_ref: str | None
     latest_score: LatestScoreOut | None = None
+    suppressed: bool = False  # P7: the contact opted out (shown on lead detail)
     created_at: datetime
     updated_at: datetime
 
