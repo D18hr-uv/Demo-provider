@@ -22,6 +22,14 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000"]
     storage_dir: Path = REPO_ROOT / "storage"
     knowledge_max_bytes: int = 10 * 1024 * 1024
+    # P7 local communications: Mailpit SMTP + API, reply addressing, inbound webhook signing.
+    smtp_host: str = "localhost"
+    smtp_port: int = 1025
+    mailpit_api_url: str = "http://localhost:8025"
+    mail_from_address: str = "outreach@aisw.local"
+    mail_domain: str = "aisw.local"
+    reply_domain: str = "replies.aisw.local"
+    webhook_secret: str = "local-dev-webhook-secret"
 
     @field_validator("database_url")
     @classmethod
