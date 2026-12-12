@@ -1,8 +1,9 @@
 """Execution adapters for the tool manifest. Only these run; model output never picks code.
 
-Stage A adapters are all in-database: read-only tools read, ``crm.note.create`` writes a lead
-activity, and the external tools (``email.send``, ``meeting.book``) are SIMULATED — they record
-what would have been sent in ``simulated_outbox``. Nothing leaves the machine.
+Read-only tools read, ``crm.note.create`` writes a lead activity, ``email.send`` queues a LOCAL
+email through the governed send pipeline (P7: the dispatcher delivers it to Mailpit outside this
+transaction, after re-checking opt-out), and ``meeting.book`` is SIMULATED — it records what would
+have been booked in ``simulated_outbox``.
 """
 
 import uuid
@@ -12,6 +13,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.errors import AppError
 from app.modules.agents.models import Agent
 from app.modules.crm import service as crm
 from app.modules.knowledge import service as knowledge
@@ -25,7 +27,44 @@ class Outcome:
 
 
 def provider_mode(tool_name: str) -> str:
-    return "SIMULATED" if tool_name in ("email.send", "meeting.book") else "LOCAL_REAL"
+    if tool_name == "email.send":
+        return "LOCAL"
+    return "SIMULATED" if tool_name == "meeting.book" else "LOCAL_REAL"
+
+
+def _email(db: Session, run: AgentRun, data: dict[str, Any]) -> Outcome:
+    from app.modules.conversations import service as conversations
+
+    lead_id = uuid.UUID(str(data["lead_id"]))
+    conv, _ = conversations.open_conversation(db, run.tenant_id, lead_id, "email")
+    address = conversations.address_for("email", conversations.contact_of(db, conv))
+    if (address or "").lower() != str(data["to"]).lower():
+        # The approved recipient is no longer the lead's address: never send elsewhere.
+        out = {"status": "blocked", "reason_codes": ["RECIPIENT_CHANGED"]}
+        return Outcome(out, "Not sent: the lead's email address changed after approval.")
+    try:
+        message = conversations.request_send(
+            db,
+            run.tenant_id,
+            conv,
+            sender_type="agent",
+            sender_id=run.agent_id,
+            body=data["body"],
+            subject=data["subject"],
+            run_id=run.id,
+        )
+    except AppError as exc:
+        if exc.code != "SEND_BLOCKED":
+            raise
+        codes = [str(d.get("code")) for d in exc.details]
+        return Outcome({"status": "blocked", "reason_codes": codes}, f"Not sent: {exc.message}")
+    out = {
+        "message_id": str(message.id),
+        "conversation_id": str(conv.id),
+        "provider_mode": "LOCAL",
+        "status": "queued",
+    }
+    return Outcome(out, f"Email to {data['to']} queued for the local Mailpit inbox (LOCAL).")
 
 
 def _lead_read(db: Session, run: AgentRun, data: dict[str, Any]) -> Outcome:
@@ -75,16 +114,11 @@ def _simulated(
 ) -> Outcome:
     lead_id = uuid.UUID(str(data["lead_id"]))
     lead = crm.require_lead(db, run.tenant_id, lead_id)
-    if execution.tool_name == "email.send":
-        channel, recipient, subject, body = "email", data["to"], data["subject"], data["body"]
-        summary = f"Email sent to {recipient} (SIMULATED — nothing left this machine)."
-        activity, text = "message.simulated", f"Email (SIMULATED): {subject}"
-    else:
-        channel, recipient = "meeting", lead.contact.email_norm or lead.contact.full_name
-        subject = f"Demo with {lead.contact.full_name}"
-        body = f"{data['starts_at']} for {data['duration_min']} minutes"
-        summary = f"Meeting booked for {data['starts_at']} (SIMULATED)."
-        activity, text = "meeting.simulated", f"Meeting (SIMULATED): {body}"
+    channel, recipient = "meeting", lead.contact.email_norm or lead.contact.full_name
+    subject = f"Demo with {lead.contact.full_name}"
+    body = f"{data['starts_at']} for {data['duration_min']} minutes"
+    summary = f"Meeting booked for {data['starts_at']} (SIMULATED)."
+    activity, text = "meeting.simulated", f"Meeting (SIMULATED): {body}"
     message = SimulatedMessage(
         tenant_id=run.tenant_id,
         execution_id=execution.id,
@@ -123,6 +157,8 @@ def execute(db: Session, run: AgentRun, execution: ToolExecution) -> Outcome:
         return _knowledge_search(db, run, data)
     if name == "crm.note.create":
         return _note(db, run, data)
-    if name in ("email.send", "meeting.book"):
+    if name == "email.send":
+        return _email(db, run, data)
+    if name == "meeting.book":
         return _simulated(db, run, execution, data)
     raise ValueError(f"No executor for {name}")

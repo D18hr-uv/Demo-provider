@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from app.modules.conversations.models import Message
 from app.modules.orchestration import executors, runner, tasks, worker
 from app.modules.orchestration.models import SimulatedMessage, Task
 from tests.orchestration_helpers import agent, run, setup, start
@@ -22,7 +23,8 @@ def _no_worker(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _messages(engine: Engine) -> int:
     with Session(engine) as db:
-        return len(db.scalars(select(SimulatedMessage)).all())
+        sim = len(db.scalars(select(SimulatedMessage)).all())
+        return sim + len(db.scalars(select(Message).where(Message.direction == "out")).all())
 
 
 def _tasks(engine: Engine) -> list[Task]:

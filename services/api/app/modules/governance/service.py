@@ -13,6 +13,19 @@ from app.modules.governance.schemas import DecisionOut, EvaluateIn, EvaluateOut
 from app.modules.orchestration.controls import is_stopped
 from app.modules.tools.manifest import get_tool
 
+CONTACT_TOOLS = {"email.send": "email"}
+
+
+def _recipient_suppressed(
+    db: Session, tenant_id: uuid.UUID, tool_name: str, recipient: str | None
+) -> bool:
+    channel = CONTACT_TOOLS.get(tool_name)
+    if channel is None or not recipient:
+        return False
+    from app.modules.conversations import suppression
+
+    return suppression.is_suppressed(db, tenant_id, channel, [suppression.match_key(recipient)])
+
 
 def evaluate_action(
     db: Session,
@@ -20,6 +33,7 @@ def evaluate_action(
     user_id: uuid.UUID | None,
     data: EvaluateIn,
     run_id: uuid.UUID | None = None,
+    recipient: str | None = None,
 ) -> EvaluateOut:
     agent = require_agent(db, tenant_id, data.agent_id)  # 404 before anything is recorded
     tool = get_tool(data.tool_name)
@@ -32,6 +46,7 @@ def evaluate_action(
         grant_scopes=list(grant.scopes) if grant else None,
         requested_scopes=list(data.scopes),
         emergency_stop=is_stopped(db, tenant_id),
+        suppressed=_recipient_suppressed(db, tenant_id, data.tool_name, recipient),
     )
     decision = evaluate(inputs)
     row = PolicyDecision(

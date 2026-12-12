@@ -94,7 +94,7 @@ _SPECS = (
         "Send an email to a prospect.",
         "external_side_effect",
         ("email:send",),
-        ("LOCAL_REAL", "SIMULATED"),
+        ("LOCAL",),
         input_model=EmailIn,
     ),
     ToolSpec(

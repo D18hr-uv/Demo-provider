@@ -79,8 +79,25 @@ def test_inputs_hash_is_stable_and_sensitive() -> None:
     assert _in(requested_scopes=["knowledge:read"]).inputs_hash() != a.inputs_hash()
 
 
-def test_policy_version_is_p6() -> None:
-    assert POLICY_VERSION == "gov-2026.12-p6"
+def test_policy_version_is_p7() -> None:
+    assert POLICY_VERSION == "gov-2026.12-p7"
+
+
+def test_policy_denies_suppressed_recipient() -> None:
+    d = evaluate(
+        _in(
+            tool=SEND,
+            tool_name="email.send",
+            grant_scopes=["email:send"],
+            autonomy_preset="advanced",
+            suppressed=True,
+        )
+    )
+    assert (d.outcome, d.reason_codes) == ("DENY", ["SUPPRESSED"])
+
+
+def test_suppression_does_not_block_read_only() -> None:
+    assert evaluate(_in(suppressed=True)).outcome == "ALLOW"
 
 
 @pytest.mark.parametrize(

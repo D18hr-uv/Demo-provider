@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters.channels import CHANNEL_MODES
 from app.core.errors import AppError, not_found
+from app.modules.agents.models import Agent
 from app.modules.businesses.models import BusinessProfile
 from app.modules.conversations import suppression, templates
 from app.modules.conversations.models import CommunicationAttempt, Conversation, Message
@@ -179,6 +180,8 @@ def message_out(db: Session, m: Message) -> MessageOut:
     sender_name = None
     if m.sender_type == "human" and m.sender_id is not None:
         sender_name = db.scalar(select(User.display_name).where(User.id == m.sender_id))
+    elif m.sender_type == "agent" and m.sender_id is not None:
+        sender_name = db.scalar(select(Agent.name).where(Agent.id == m.sender_id))
     return MessageOut(
         id=m.id,
         conversation_id=m.conversation_id,

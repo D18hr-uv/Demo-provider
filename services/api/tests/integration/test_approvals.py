@@ -7,8 +7,8 @@ import pytest
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
+from app.modules.conversations.models import Message
 from app.modules.orchestration import approvals, runner
-from app.modules.orchestration.models import SimulatedMessage
 from tests.conftest import add_member, register
 from tests.orchestration_helpers import agent, run, setup, start
 
@@ -20,9 +20,9 @@ def _no_worker(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(routes, "kick_worker", lambda request, background: None)
 
 
-def _messages(engine: Engine) -> list[SimulatedMessage]:
+def _messages(engine: Engine) -> list[Message]:
     with Session(engine) as db:
-        rows = list(db.scalars(select(SimulatedMessage)).all())
+        rows = list(db.scalars(select(Message).where(Message.direction == "out")).all())
         for r in rows:
             db.expunge(r)
         return rows
@@ -50,7 +50,7 @@ def test_outreach_run_waits_for_approval(api, clean_db: Engine) -> None:  # type
     assert out["status"] == "waiting_approval"
     ap = out["pending_approval"]
     assert ap["tool_name"] == "email.send" and ap["status"] == "pending"
-    assert ap["provider_mode"] == "SIMULATED" and ap["risk_class"] == "external_side_effect"
+    assert ap["provider_mode"] == "LOCAL" and ap["risk_class"] == "external_side_effect"
     assert ap["input"]["to"] == "aarav@kestrel-logistics.example"
     assert ap["input"]["subject"] == "Northstar Flow for Kestrel Logistics"
     assert "{evidence}" not in ap["input"]["body"]

@@ -11,7 +11,7 @@ from typing import Literal
 
 from app.modules.tools.manifest import ToolSpec
 
-POLICY_VERSION = "gov-2026.12-p6"
+POLICY_VERSION = "gov-2026.12-p7"
 Outcome = Literal["ALLOW", "DENY", "REQUIRE_APPROVAL"]
 PRESETS = ("assistant", "supervised", "autonomous", "advanced")
 
@@ -25,6 +25,7 @@ class PolicyInputs:
     grant_scopes: list[str] | None  # None = tool not granted
     requested_scopes: list[str] = field(default_factory=list)
     emergency_stop: bool = False
+    suppressed: bool = False  # the recipient opted out (P7-07)
 
     def inputs_hash(self) -> str:
         canonical = json.dumps(
@@ -40,6 +41,7 @@ class PolicyInputs:
                 else None,
                 "requested_scopes": sorted(self.requested_scopes),
                 "emergency_stop": self.emergency_stop,
+                "suppressed": self.suppressed,
             },
             sort_keys=True,
             separators=(",", ":"),
@@ -64,6 +66,9 @@ def evaluate(inputs: PolicyInputs) -> Decision:
     # Tenant emergency stop: no side effects at all, read-only access continues (spec line 497).
     if inputs.emergency_stop and inputs.tool is not None and inputs.tool.side_effect:
         return _deny("KILL_SWITCH")
+    # Opt-out beats every preset and approval: nothing contacts a suppressed person (J-05).
+    if inputs.suppressed and inputs.tool is not None and inputs.tool.side_effect:
+        return _deny("SUPPRESSED")
     if inputs.agent_status != "active":
         return _deny("AGENT_NOT_ACTIVE")
     if inputs.tool is None:

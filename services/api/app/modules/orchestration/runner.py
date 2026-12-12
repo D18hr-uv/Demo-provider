@@ -239,6 +239,7 @@ def _step(db: Session, run_id: uuid.UUID, now: datetime) -> None:
         None,
         EvaluateIn(agent_id=agent.id, tool_name=call["tool_name"]),
         run_id=run.id,
+        recipient=data.get("to") if isinstance(data.get("to"), str) else None,
     )
     add_step(
         db,
@@ -253,6 +254,19 @@ def _step(db: Session, run_id: uuid.UUID, now: datetime) -> None:
         },
         decision_id=decision.decision_id,
     )
+    if decision.outcome == "DENY" and decision.reason_codes == ["SUPPRESSED"]:
+        # The person opted out: skip the contact and carry on (not an agent failure, J-05).
+        add_step(
+            db,
+            run,
+            "skipped",
+            f"Not done: the recipient opted out ({call['tool_name']}).",
+            tool_name=call["tool_name"],
+            data={"reason_codes": decision.reason_codes},
+            decision_id=decision.decision_id,
+        )
+        run.cursor += 1
+        return
     if decision.outcome == "DENY":
         _on_deny(db, run, call, decision, now)
     if decision.outcome == "REQUIRE_APPROVAL":

@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
+from app.modules.conversations.models import Message
 from app.modules.orchestration import runner
 from app.modules.orchestration.models import SimulatedMessage, Task
 from tests.conftest import add_member, register
@@ -21,7 +22,8 @@ def _no_worker(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _count_messages(engine: Engine) -> int:
     with Session(engine) as db:
-        return len(db.scalars(select(SimulatedMessage)).all())
+        sim = len(db.scalars(select(SimulatedMessage)).all())
+        return sim + len(db.scalars(select(Message).where(Message.direction == "out")).all())
 
 
 def _control(s, run_id: str, action: str):  # type: ignore[no-untyped-def]
