@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import ui from "@/components/ui/ui.module.css";
 import { BusinessForm } from "@/features/businesses/BusinessForm";
 import { CatalogPanel } from "@/features/catalog/CatalogPanel";
+import { WidgetSettings } from "@/features/webchat/WidgetSettings";
 import type { Business } from "@/features/businesses/types";
 import { canManage, useSession } from "@/features/session/SessionProvider";
 import { apiRequest, type ApiResult } from "@/lib/api/client";
@@ -78,6 +79,7 @@ export function BusinessDetail() {
         businessId={b.id}
         canEdit={canManage(activeMembership?.role)}
       />
+      <WidgetSettings tenantId={activeTenantId} businessId={b.id} role={activeMembership?.role} />
     </main>
   );
 }
