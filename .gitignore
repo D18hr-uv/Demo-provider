@@ -26,3 +26,6 @@ storage/
 .DS_Store
 # browser automation artefacts
 .playwright-mcp/
+
+# Claude Code personal settings
+.claude/settings.local.json
