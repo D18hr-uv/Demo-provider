@@ -94,6 +94,7 @@ def run_pending(engine: Engine, now: datetime | None = None, limit: int = 10) ->
 def main() -> None:  # pragma: no cover - process loop
     from app.core.config import get_settings
     from app.db.session import get_engine
+    from app.modules.conversations import chat
     from app.modules.knowledge import worker as knowledge_worker
     from app.modules.knowledge.storage import ObjectStore
 
@@ -107,9 +108,10 @@ def main() -> None:  # pragma: no cover - process loop
 
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
-    print("worker: processing agent runs and knowledge jobs (Ctrl+C to stop)")
+    print("worker: agent runs, outbound messages, knowledge jobs, chat retention (Ctrl+C stops)")
     while not stopping["now"]:
         knowledge_worker.run_pending(engine, store)
+        chat.purge_chat(engine)
         if run_pending(engine) == 0:
             time.sleep(POLL_SECONDS)
     engine.dispose()
