@@ -20,6 +20,7 @@ class SendInputs:
     suppressed: bool
     emergency_stop: bool
     sender_type: str
+    taken_over: bool = False  # a person took the conversation over, or it is closed
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,8 @@ def evaluate_send(i: SendInputs) -> SendDecision:
         return SendDecision("DENY", ["MISSING_ADDRESS"])
     if i.suppressed:
         return SendDecision("DENY", ["SUPPRESSED"])
+    if i.sender_type == "agent" and i.taken_over:
+        return SendDecision("DENY", ["TAKEN_OVER"])
     if i.emergency_stop and i.sender_type == "agent":
         return SendDecision("DENY", ["KILL_SWITCH"])
     if i.mode not in SUPPORTED_MODES:
@@ -52,5 +55,6 @@ REASON_TEXT = {
     "MISSING_ADDRESS": "This contact has no address for this channel.",
     "SUPPRESSED": "This person opted out. Nothing will be sent.",
     "KILL_SWITCH": "The emergency stop is on: agents cannot send.",
+    "TAKEN_OVER": "A person has taken this conversation over: the AI agent will not send.",
     "UNSUPPORTED_CHANNEL": "This channel is not available in the prototype.",
 }

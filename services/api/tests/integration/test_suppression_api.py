@@ -30,11 +30,11 @@ def test_record_opt_out_for_lead(api, clean_db: Engine) -> None:  # type: ignore
     assert "aarav" not in str(listed).lower().replace("aarav mehta", "")  # no raw address
 
 
-def test_sales_member_cannot_record_opt_out(api, clean_db: Engine) -> None:  # type: ignore[no-untyped-def]
+def test_analyst_cannot_record_opt_out(api, clean_db: Engine) -> None:  # type: ignore[no-untyped-def]
     s = setup(api)
     c2 = api()
     u = register(c2, "m@x.test")
-    add_member(clean_db, s["tenant"]["id"], u["id"], "sales_member")
+    add_member(clean_db, s["tenant"]["id"], u["id"], "analyst")
     r = c2.post(
         "/api/v1/suppression", headers=s["h"], json={"lead_id": s["lead"]["id"], "reason": "manual"}
     )

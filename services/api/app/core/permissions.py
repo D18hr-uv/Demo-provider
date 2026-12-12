@@ -32,7 +32,8 @@ PERMISSION_ROLES: dict[str, frozenset[str]] = {
     "conversation.read": ALL_ROLES,
     "conversation.send": frozenset({"owner", "admin", "sales_manager", "sales_member"}),
     "suppression.read": frozenset({"owner", "admin", "sales_manager"}),
-    "suppression.manage": frozenset({"owner", "admin", "sales_manager"}),
+    # Anyone who may contact a person may record that they asked not to be contacted (J-05).
+    "suppression.manage": frozenset({"owner", "admin", "sales_manager", "sales_member"}),
     "chat.configure": MANAGERS,
 }
 

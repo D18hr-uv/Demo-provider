@@ -44,3 +44,8 @@ def test_human_send_not_blocked_by_agent_kill_switch() -> None:
 
 def test_unknown_mode_denied() -> None:
     assert evaluate_send(_in(mode="LIVE")).reason_codes == ["UNSUPPORTED_CHANNEL"]
+
+
+def test_agent_denied_after_takeover_but_person_allowed() -> None:
+    assert evaluate_send(_in(sender_type="agent", taken_over=True)).reason_codes == ["TAKEN_OVER"]
+    assert evaluate_send(_in(taken_over=True)).outcome == "ALLOW"

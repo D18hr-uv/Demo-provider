@@ -57,6 +57,9 @@ describe("conversation labels", () => {
     expect(reasonText("SUPPRESSED")).toBe("This person opted out. Nothing will be sent.");
     expect(reasonText("MISSING_ADDRESS")).toBe("This contact has no address for this channel.");
     expect(reasonText("REPLIED")).toBe("Cancelled because the prospect replied.");
+    expect(reasonText("TAKEN_OVER")).toBe(
+      "A person took this conversation over, so the AI agent did not send.",
+    );
     expect(reasonText("X_CODE")).toBe("X_CODE");
   });
 
@@ -82,7 +85,8 @@ describe("conversation labels", () => {
     expect(canSend("sales_member")).toBe(true);
     expect(canSend("analyst")).toBe(false);
     expect(canSuppress("sales_manager")).toBe(true);
-    expect(canSuppress("sales_member")).toBe(false);
+    expect(canSuppress("sales_member")).toBe(true);
+    expect(canSuppress("analyst")).toBe(false);
     expect(canSuppress(undefined)).toBe(false);
   });
 });

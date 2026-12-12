@@ -12,6 +12,7 @@ import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from email.utils import parseaddr
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -71,7 +72,8 @@ class IngestResult:
 
 
 def _norm(addr: str) -> str:
-    return addr.strip().lower()
+    """The bare address: "Jane <JANE@x.com>" → "jane@x.com"."""
+    return (parseaddr(addr)[1] or addr).strip().lower()
 
 
 def _ref(value: str | None) -> str | None:
@@ -105,15 +107,15 @@ def _by_reference(db: Session, in_reply_to: str | None) -> Conversation | None:
 
 
 def _resolve(db: Session, event: InboundEmail) -> tuple[Conversation | None, str]:
+    """Resolve through our own references only. Never by the sender's address."""
     by_token, by_ref = _by_token(db, event.to_address), _by_reference(db, event.in_reply_to)
     if by_token is not None and by_ref is not None and by_token.id != by_ref.id:
         return None, "AMBIGUOUS_REFERENCE"
     conv = by_token or by_ref
     if conv is None:
         return None, "NO_MATCHING_CONVERSATION"
-    contact = contact_of(db, conv)
-    if contact is None or _norm(contact.email_norm or "") != _norm(event.from_address):
-        return None, "SENDER_MISMATCH"
+    if contact_of(db, conv) is None:
+        return None, "NO_CONTACT"
     return conv, ""
 
 
@@ -143,6 +145,9 @@ def ingest_email(db: Session, event: InboundEmail, now: datetime) -> IngestResul
     assert conv is not None
     contact = contact_of(db, conv)
     assert contact is not None
+    # A reply from another address (alias, colleague) on our own thread reference is still
+    # processed: an opt-out is honoured (fail closed); anything else goes to a person.
+    other_sender = _norm(contact.email_norm or "") != _norm(event.from_address)
     intent = classify(event.text)
     message = Message(
         tenant_id=conv.tenant_id,
@@ -168,10 +173,12 @@ def ingest_email(db: Session, event: InboundEmail, now: datetime) -> IngestResul
         if intent == "complaint":
             conv.handling = "human"
     else:
-        conv.status = "needs_human" if intent == "question" else "replied"
-        suppression.cancel_outbound(
-            db, conv.tenant_id, "REPLIED", conversation_ids=[conv.id], only_agent=True
-        )
+        conv.status = "needs_human" if intent == "question" or other_sender else "replied"
+        # Stop the agent's pending follow-ups to this person (J-03 step 3): queued sends on any
+        # of their conversations and email actions still waiting for approval.
+        keys = suppression.contact_keys(contact)
+        suppression.cancel_outbound(db, conv.tenant_id, "REPLIED", keys=keys, only_agent=True)
+        suppression.cancel_email_approvals(db, conv.tenant_id, keys, "Prospect replied.")
     db.flush()
     if conv.lead_id is not None:
         first = strip_quoted(event.text).split("\n", 1)[0][:120]
@@ -182,9 +189,14 @@ def ingest_email(db: Session, event: InboundEmail, now: datetime) -> IngestResul
             conv.lead_id,
             "message.received",
             None,
-            f"Reply received ({INTENT_LABEL[intent]}): {first}",
+            f"Reply received ({INTENT_LABEL[intent]})"
+            f"{' from another address' if other_sender else ''}: {first}",
             ref_id=message.id,
-            details={"conversation_id": str(conv.id), "intent": intent},
+            details={
+                "conversation_id": str(conv.id),
+                "intent": intent,
+                "other_sender": other_sender,
+            },
             actor_type="contact",
         )
     record.tenant_id, record.conversation_id = conv.tenant_id, conv.id

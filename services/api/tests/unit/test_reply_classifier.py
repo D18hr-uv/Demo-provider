@@ -31,3 +31,16 @@ def test_quoted_footer_is_not_an_opt_out() -> None:
     )
     assert strip_quoted(reply) == "Sounds good, tell me more"
     assert classify(reply) == "positive"
+
+
+@pytest.mark.parametrize(
+    ("text", "intent"),
+    [
+        ("Can we stop by your booth?", "question"),
+        ("Don't stop now, this is great", "other"),
+        ("Stop emailing me", "opt_out"),
+        ("stop.", "opt_out"),
+    ],
+)
+def test_bare_stop_only_on_its_own(text: str, intent: str) -> None:
+    assert classify(text) == intent

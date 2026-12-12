@@ -225,6 +225,7 @@ def _decide(db: Session, conv: Conversation, sender_type: str) -> tuple[object, 
             suppressed=_suppressed(db, conv, contact),
             emergency_stop=is_stopped(db, conv.tenant_id),
             sender_type=sender_type,
+            taken_over=conv.handling == "human" or conv.status == "closed",
         )
     )
     return decision, address
@@ -335,6 +336,10 @@ def set_state(
 ) -> Conversation:
     conv = require_conversation(db, tenant_id, conv_id, for_update=True)
     if handling is not None:
+        if handling == "human" and conv.handling != "human":
+            suppression.cancel_outbound(
+                db, tenant_id, "TAKEN_OVER", conversation_ids=[conv.id], only_agent=True
+            )
         conv.handling = handling
         if handling == "agent" and conv.status == "needs_human":
             conv.status = "open"

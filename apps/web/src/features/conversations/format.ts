@@ -40,6 +40,7 @@ const REASON: Record<string, string> = {
   SUPPRESSED: "This person opted out. Nothing will be sent.",
   MISSING_ADDRESS: "This contact has no address for this channel.",
   KILL_SWITCH: "The emergency stop is on: agents cannot send.",
+  TAKEN_OVER: "A person took this conversation over, so the AI agent did not send.",
   UNSUPPORTED_CHANNEL: "This channel is not available in the prototype.",
   REPLIED: "Cancelled because the prospect replied.",
   SEND_FAILED: "The mail server could not be reached after several tries.",
@@ -87,7 +88,7 @@ export function isInFlight(messages: Message[]): boolean {
 }
 
 const SENDERS = new Set(["owner", "admin", "sales_manager", "sales_member"]);
-const SUPPRESSORS = new Set(["owner", "admin", "sales_manager"]);
+const SUPPRESSORS = SENDERS;
 
 export function canSend(role: string | undefined): boolean {
   return !!role && SENDERS.has(role);

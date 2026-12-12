@@ -70,9 +70,27 @@ def _blocked_reason(
         keys += suppression.contact_keys(contact)
     if suppression.is_suppressed(db, att.tenant_id, att.channel, keys):
         return "SUPPRESSED"
-    if msg.sender_type == "agent" and is_stopped(db, att.tenant_id):
-        return "KILL_SWITCH"
+    if msg.sender_type == "agent":
+        if conv.handling == "human" or conv.status == "closed":
+            return "TAKEN_OVER"
+        if is_stopped(db, att.tenant_id):
+            return "KILL_SWITCH"
     return None
+
+
+def _outbound(db: Session, att: CommunicationAttempt, msg: Message) -> OutboundMessage:
+    settings = get_settings()
+    conv = db.get(Conversation, msg.conversation_id)
+    assert conv is not None
+    return OutboundMessage(
+        channel=att.channel,
+        to=att.recipient,
+        subject=msg.subject,
+        body=msg.body,
+        message_id=message_id_for(att.id, settings.mail_domain),
+        from_name=business_name(db, conv),
+        reply_to=f"reply+{conv.reply_token}@{settings.reply_domain}",
+    )
 
 
 def dispatch(
@@ -81,9 +99,27 @@ def dispatch(
     adapter_factory: AdapterFactory | None = None,
     now: datetime | None = None,
 ) -> str:
-    """Send one queued attempt. Returns the attempt status afterwards."""
-    settings = get_settings()
+    """Send one queued attempt. Returns the attempt status afterwards.
+
+    An attempt already ``submitting`` has an unknown outcome (a worker died, or the connection
+    dropped after the provider may have accepted it). It is reconciled first — before any
+    re-check, so a message that did go out is recorded as sent — and it never goes back to
+    ``queued``: every retry looks the Message-ID up before sending again.
+    """
     factory = adapter_factory or default_adapter
+    with Session(engine) as db, db.begin():
+        locked = _lock(db, attempt_id)
+        if locked is None:
+            return "missing"
+        att, msg = locked
+        if att.status in DONE:
+            return att.status
+        unknown = att.status == "submitting"
+        outbound = _outbound(db, att, msg)
+    adapter = factory(outbound.channel)
+    if unknown and adapter.find(outbound.message_id):  # AdapterError: stays submitting, retried
+        _record(engine, attempt_id, ProviderResult("delivered", outbound.message_id), True, now)
+        return "submitted"
     with Session(engine) as db, db.begin():
         locked = _lock(db, attempt_id)
         if locked is None:
@@ -96,26 +132,11 @@ def dispatch(
         reason = _blocked_reason(db, att, msg, conv)
         if reason is not None:
             return _cancel(att, msg, reason)
-        reconcile = att.status == "submitting"  # an earlier worker died mid-send
         att.status, msg.status, att.tries = "submitting", "submitting", att.tries + 1
-        outbound = OutboundMessage(
-            channel=att.channel,
-            to=att.recipient,
-            subject=msg.subject,
-            body=msg.body,
-            message_id=message_id_for(att.id, settings.mail_domain),
-            from_name=business_name(db, conv),
-            reply_to=f"reply+{conv.reply_token}@{settings.reply_domain}",
-        )
-    adapter = factory(outbound.channel)
-    result: ProviderResult | None = None
     try:
-        if reconcile and adapter.find(outbound.message_id):
-            result = ProviderResult("delivered", outbound.message_id)
-        if result is None:
-            result = adapter.send(outbound)
+        result = adapter.send(outbound)
     except AdapterError:
-        _requeue(engine, attempt_id)
+        _note_error(engine, attempt_id)
         raise
     delivered = result.status == "delivered"
     if result.status == "submitted":
@@ -123,28 +144,32 @@ def dispatch(
             delivered = adapter.find(outbound.message_id)
         except AdapterError:
             delivered = False  # sent; delivery stays unconfirmed
-    _record(engine, attempt_id, result, delivered, now or utcnow())
+    _record(engine, attempt_id, result, delivered, now)
     return "submitted"
 
 
-def _requeue(engine: Engine, attempt_id: uuid.UUID) -> None:
+def _note_error(engine: Engine, attempt_id: uuid.UUID) -> None:
+    """The send may or may not have reached the provider: keep ``submitting`` (outcome unknown)."""
     with Session(engine) as db, db.begin():
         locked = _lock(db, attempt_id)
-        if locked is None:
-            return
-        att, msg = locked
-        if att.status == "submitting":
-            att.status, att.error_code = "queued", "PROVIDER_UNAVAILABLE"
-            msg.status = "queued"
+        if locked is not None and locked[0].status == "submitting":
+            locked[0].error_code = "PROVIDER_UNAVAILABLE"
 
 
 def _record(
-    engine: Engine, attempt_id: uuid.UUID, result: ProviderResult, delivered: bool, now: datetime
+    engine: Engine,
+    attempt_id: uuid.UUID,
+    result: ProviderResult,
+    delivered: bool,
+    now: datetime | None = None,
 ) -> None:
+    now = now or utcnow()
     with Session(engine) as db, db.begin():
         locked = _lock(db, attempt_id)
         assert locked is not None
         att, msg = locked
+        if att.status in DONE:
+            return
         att.status, att.provider_ref, att.error_code = "submitted", result.provider_ref, None
         msg.provider_ref, msg.sent_at, msg.error_code = result.provider_ref, now, None
         if result.status == "simulated":

@@ -109,14 +109,6 @@ def test_cross_tenant_mismatch_is_unmatched(api, clean_db: Engine) -> None:  # t
     assert _inbound_messages(clean_db) == []
 
 
-def test_sender_mismatch_is_unmatched(api, clean_db: Engine) -> None:  # type: ignore[no-untyped-def]
-    s = setup(api)
-    q = _sent(clean_db, s)
-    r = _ingest(clean_db, _event(s, q["token"], "STOP", from_address="someone@else.example"))
-    assert r.status == "unmatched"
-    assert _inbound_messages(clean_db) == []
-
-
 def test_stop_reply_suppresses_and_cancels_queued(api, clean_db: Engine) -> None:  # type: ignore[no-untyped-def]
     s = setup(api)
     q = _sent(clean_db, s)

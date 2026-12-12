@@ -17,12 +17,14 @@ from app.modules.businesses.models import BusinessProfile
 from app.modules.conversations.models import ChatWidget, Conversation, Message
 from app.modules.conversations.service import new_token, utcnow
 from app.modules.knowledge import retrieval
+from app.modules.orchestration.controls import is_stopped
 
 MAX_TEXT = 1000
 MAX_VISITOR_MESSAGES = 30
 PER_MINUTE = 6
 SESSIONS_PER_HOUR = 200
 AI_DISCLOSURE = "You are chatting with an AI assistant, not a person."
+PAUSED = "The assistant is paused right now. A person from the team will reply here."
 ABSTAIN = (
     "I don't have approved information on that. "
     'Would you like a person to follow up? Use "Talk to a person" below.'
@@ -239,6 +241,11 @@ def visitor_says(
     if conv.handling == "human":
         conv.status = "needs_human"
         return added
+    if is_stopped(db, conv.tenant_id):
+        # Emergency stop: the AI assistant does not act; a person picks the chat up.
+        conv.handling, conv.status = "human", "needs_human"
+        added.append(_add(db, conv, "out", "system", PAUSED, now))
+        return added
     added.append(_add(db, conv, "out", "agent", _answer(db, conv, text), now))
     return added
 
@@ -247,6 +254,8 @@ def handoff(
     db: Session, key: str, token: str | None, name: str | None, email: str | None
 ) -> Conversation:
     conv = require_session(db, key, token, lock=True)
+    if conv.handling == "human":
+        return conv  # already handed over: repeating it writes nothing
     conv.handling, conv.status = "human", "needs_human"
     if name:
         conv.visitor_label = name

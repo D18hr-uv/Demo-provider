@@ -129,7 +129,9 @@ def cancel_outbound(
     return cancelled
 
 
-def _cancel_email_approvals(db: Session, tenant_id: uuid.UUID, keys: list[str]) -> int:
+def cancel_email_approvals(
+    db: Session, tenant_id: uuid.UUID, keys: list[str], reason: str = "Recipient opted out."
+) -> int:
     from app.modules.orchestration.approvals import now
     from app.modules.orchestration.service import RUN_TASK
 
@@ -152,7 +154,7 @@ def _cancel_email_approvals(db: Session, tenant_id: uuid.UUID, keys: list[str]) 
         )
         if run is None or a is None or a.status != "pending":
             continue
-        a.status, a.decided_at, a.reason = "cancelled", now(), "Recipient opted out."
+        a.status, a.decided_at, a.reason = "cancelled", now(), reason
         cancelled += 1
         if run.status == "waiting_approval":
             run.status = "queued"
@@ -172,7 +174,7 @@ def suppress_contact(
     keys = contact_keys(contact)
     written = _write(db, tenant_id, keys, "all", reason, source, contact.id, actor_user_id)
     cancel_outbound(db, tenant_id, "SUPPRESSED", keys=keys)
-    _cancel_email_approvals(db, tenant_id, keys)
+    cancel_email_approvals(db, tenant_id, keys)
     if written:
         lead_ids = db.scalars(
             select(Lead.id).where(Lead.tenant_id == tenant_id, Lead.contact_id == contact.id)
@@ -207,7 +209,7 @@ def suppress_address(
         db, tenant_id, "SUPPRESSED", keys=keys, channels=None if channel == "all" else [channel]
     )
     if channel in ("all", "email"):
-        _cancel_email_approvals(db, tenant_id, keys)
+        cancel_email_approvals(db, tenant_id, keys)
     return written
 
 
