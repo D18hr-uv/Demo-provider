@@ -85,3 +85,19 @@ class PreviewOut(BaseModel):
 class DraftOut(BaseModel):
     subject: str | None
     body: str
+
+
+class InboundEmailIn(_In):
+    event_id: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    from_address: Annotated[str, StringConstraints(min_length=3, max_length=320)]
+    to_address: Annotated[str, StringConstraints(min_length=3, max_length=320)]
+    subject: Annotated[str, StringConstraints(max_length=500)] = ""
+    text: Annotated[str, StringConstraints(min_length=1, max_length=20000)]
+    in_reply_to: Annotated[str, StringConstraints(max_length=500)] | None = None
+
+
+class IngestOut(BaseModel):
+    status: str
+    conversation_id: uuid.UUID | None
+    intent: str | None
+    message_id: uuid.UUID | None

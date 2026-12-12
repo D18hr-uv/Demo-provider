@@ -2,13 +2,21 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
+from pydantic import ValidationError
+from sqlalchemy import select
 
+from app.core.config import get_settings
 from app.core.envelope import ok
-from app.modules.conversations import service
+from app.core.errors import AppError, not_found
+from app.modules.conversations import inbound, service
+from app.modules.conversations.models import Message
 from app.modules.conversations.schemas import (
     ConversationOpen,
     ConversationPatch,
+    InboundEmailIn,
+    IngestOut,
     MessageIn,
+    SimulateReplyIn,
 )
 from app.modules.identity.dependencies import DbDep
 from app.modules.orchestration import routes as orchestration_routes
@@ -96,3 +104,66 @@ def send_message(
     out = service.message_out(db, message)
     orchestration_routes.kick_worker(request, background)
     return ok(out.model_dump(mode="json"))
+
+
+@router.post("/webhooks/{provider}")
+async def provider_webhook(provider: str, request: Request, db: DbDep) -> dict[str, Any]:
+    """Verified provider event ingress (unauthenticated: the signature is the credential)."""
+    if provider != inbound.PROVIDER:
+        raise not_found()
+    raw = await request.body()
+    inbound.verify(
+        get_settings().webhook_secret,
+        request.headers.get("X-AISW-Timestamp"),
+        request.headers.get("X-AISW-Signature"),
+        raw,
+        service.utcnow(),
+    )
+    try:
+        payload = InboundEmailIn.model_validate_json(raw)
+    except ValidationError as exc:
+        raise AppError("VALIDATION_ERROR", "Invalid inbound event.", 422) from exc
+    result = inbound.ingest_email(
+        db, inbound.InboundEmail(**payload.model_dump()), service.utcnow()
+    )
+    return ok(IngestOut(**result.__dict__).model_dump(mode="json"))
+
+
+@router.post("/conversations/{conv_id}/simulate-reply")
+def simulate_reply(
+    conv_id: uuid.UUID, body: SimulateReplyIn, ctx: Sender, db: DbDep
+) -> dict[str, Any]:
+    """Prototype-only: a prospect "replies" through the same signed webhook path."""
+    settings = get_settings()
+    if settings.app_env not in ("local", "test"):
+        raise not_found()
+    conv = service.require_conversation(db, ctx.tenant_id, conv_id)
+    contact = service.contact_of(db, conv)
+    last_ref = db.scalar(
+        select(Message.provider_ref)
+        .where(
+            Message.conversation_id == conv.id,
+            Message.direction == "out",
+            Message.status.in_(("submitted", "delivered")),
+        )
+        .order_by(Message.sent_at.desc())
+        .limit(1)
+    )
+    if conv.channel != "email" or contact is None or not contact.email_norm or not last_ref:
+        raise AppError("NOTHING_SENT", "Send an email first; then the prospect can reply.", 409)
+    event = InboundEmailIn(
+        event_id=f"sim-{uuid.uuid4()}",
+        from_address=contact.email_norm,
+        to_address=f"reply+{conv.reply_token}@{settings.reply_domain}",
+        subject=f"Re: {conv.subject or ''}".strip(),
+        text=body.text,
+        in_reply_to=last_ref,
+    )
+    raw = event.model_dump_json().encode()
+    now = service.utcnow()
+    ts = str(int(now.timestamp()))
+    inbound.verify(
+        settings.webhook_secret, ts, inbound.sign(settings.webhook_secret, ts, raw), raw, now
+    )
+    result = inbound.ingest_email(db, inbound.InboundEmail(**event.model_dump()), now)
+    return ok(IngestOut(**result.__dict__).model_dump(mode="json"))
