@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict
 
 from app.core.envelope import ok
@@ -50,3 +50,15 @@ def return_to_ai(session_id: uuid.UUID, ctx: Scheduler, db: DbDep) -> dict[str, 
 @router.post("/demo-sessions/{session_id}/end")
 def end(session_id: uuid.UUID, ctx: Scheduler, db: DbDep) -> dict[str, Any]:
     return ok(control.end_session(db, ctx.tenant_id, session_id, ctx.user_id))
+
+
+@router.get("/demo-sessions/{session_id}/shots/{shot_id}")
+def session_shot(
+    session_id: uuid.UUID, shot_id: uuid.UUID, ctx: Reader, db: DbDep, request: Request
+) -> Response:
+    shot = rooms.shot_for_staff(db, ctx.tenant_id, session_id, shot_id)
+    return Response(
+        content=request.app.state.object_store.get(shot.object_key),
+        media_type="image/png",
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+    )

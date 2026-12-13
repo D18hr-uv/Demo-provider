@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.modules.meeting import host
+from app.modules.meeting.browser import BrowserLike
 from app.modules.meeting.transport import RoomClient
 
 log = logging.getLogger("aisw.host")
@@ -33,6 +34,7 @@ async def run_session(
     tick_seconds: float = 1.0,
     max_ticks: int | None = None,
     step_seconds: int | None = None,
+    browser_factory: host.BrowserFactory | None = None,
 ) -> None:
     room = room_factory()
     eng = host.HostEngine(
@@ -41,6 +43,7 @@ async def run_session(
         room,
         worker_id,
         step_seconds=step_seconds or get_settings().host_step_seconds,
+        browser_factory=browser_factory,
     )
     last: Exception | None = None
     for delay in (0.0, *retry_delays):
@@ -78,7 +81,18 @@ async def run_session(
             host.release(db, session_id, worker_id)
         raise
     finally:
+        await eng.close_browser()  # never leave a demo browser running
         await _quietly_disconnect(room)
+
+
+def real_browser(
+    domains: list[str], origins: list[str], on_blocked: Callable[[str, str], None]
+) -> BrowserLike:
+    from app.modules.meeting.browser import BrowserSession
+
+    return BrowserSession(
+        domains, origins, on_blocked, timeout_ms=get_settings().browser_action_timeout_ms
+    )
 
 
 async def _quietly_disconnect(room: RoomClient) -> None:
@@ -107,7 +121,9 @@ async def poll_once(
         del running[sid]
     for sid in claimed:
         if sid not in running:
-            running[sid] = asyncio.create_task(run_session(engine, sid, worker_id, room_factory))
+            running[sid] = asyncio.create_task(
+                run_session(engine, sid, worker_id, room_factory, browser_factory=real_browser)
+            )
     return len(claimed)
 
 

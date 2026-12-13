@@ -54,6 +54,9 @@ export type StageMessage = {
   text: string;
   asset_id?: string | null;
   url?: string | null;
+  /** P10 browser demo: what the AI just did, and the screenshot taken after it. */
+  caption?: string | null;
+  shot_id?: string | null;
 };
 
 export type HostMessage = ChatMessage | StageMessage;

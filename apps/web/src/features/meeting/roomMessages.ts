@@ -1,6 +1,7 @@
 import type { ChatMessage, Controller, HostMessage, HostState, StageMessage } from "./types";
 
 const str = (v: unknown): v is string => typeof v === "string";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Validates a data message from the AI host. Anything malformed is dropped. */
 export function parseHostMessage(topic: string, payload: unknown): HostMessage | null {
@@ -36,6 +37,8 @@ export function parseHostMessage(topic: string, payload: unknown): HostMessage |
       text: str(p.text) ? p.text : "",
       asset_id: str(p.asset_id) ? p.asset_id : null,
       url: str(p.url) ? p.url : null,
+      caption: str(p.caption) ? p.caption.slice(0, 300) : null,
+      shot_id: str(p.shot_id) && UUID.test(p.shot_id) ? p.shot_id : null,
     };
     return msg;
   }

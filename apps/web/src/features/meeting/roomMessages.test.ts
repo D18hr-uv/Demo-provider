@@ -84,3 +84,30 @@ describe("guest questions", () => {
     expect(parseGuestQuestion("question", { text: "x".repeat(600) })?.length).toBe(500);
   });
 });
+
+describe("browser stage", () => {
+  it("carries the caption and screenshot id of the AI's browser action", () => {
+    const m = parseHostMessage("stage", {
+      type: "stage",
+      kind: "browser",
+      index: 1,
+      total: 3,
+      title: "Approvals",
+      caption: "Maya clicked Approve",
+      shot_id: "0b7c2b8e-5d1b-4a39-9c3f-0d6e0a0b1c2d",
+    });
+    expect(m).toMatchObject({ kind: "browser", caption: "Maya clicked Approve" });
+    expect(m && m.type === "stage" && m.shot_id).toBe("0b7c2b8e-5d1b-4a39-9c3f-0d6e0a0b1c2d");
+  });
+  it("drops a shot id that is not a plain id", () => {
+    const m = parseHostMessage("stage", {
+      type: "stage",
+      kind: "browser",
+      index: 1,
+      total: 3,
+      title: "x",
+      shot_id: "../../etc/passwd",
+    });
+    expect(m && m.type === "stage" && m.shot_id).toBeNull();
+  });
+});

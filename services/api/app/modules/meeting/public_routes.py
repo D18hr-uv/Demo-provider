@@ -43,3 +43,17 @@ def room_asset(
         media_type=asset.media_type,
         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
     )
+
+
+@router.get("/public/demo-room/shots/{shot_id}")
+def room_shot(
+    shot_id: uuid.UUID, db: DbDep, request: Request, pt: ParticipantToken = None
+) -> Response:
+    client = request.client.host if request.client else "unknown"
+    ratelimit.hit(f"room-shot:{client}", 240, 60)
+    shot = rooms.shot_for_guest(db, pt, shot_id)
+    return Response(
+        content=request.app.state.object_store.get(shot.object_key),
+        media_type="image/png",
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+    )

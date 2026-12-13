@@ -63,6 +63,7 @@ export function Room({
   devices,
   pollState,
   fetchAsset,
+  fetchShot,
   onLeave,
   controls,
 }: {
@@ -70,6 +71,8 @@ export function Room({
   devices: DeviceChoice;
   pollState: () => Promise<RoomState | null>;
   fetchAsset: (id: string) => Promise<string | null>;
+  /** Loads a browser-demo screenshot of this session (P10). */
+  fetchShot?: (id: string) => Promise<string | null>;
   onLeave: () => void;
   controls?: (state: RoomState | null) => ReactNode;
 }) {
@@ -280,7 +283,20 @@ export function Room({
                 <p className={ui.hint}>
                   Step {stage.index + 1} of {stage.total}
                 </p>
-                {stage.text && <p>{stage.text}</p>}
+                {stage.kind === "browser" && stage.caption && (
+                  <p className={ui.badge} data-testid="browser-caption" aria-live="polite">
+                    {stage.caption}
+                  </p>
+                )}
+                {stage.kind === "browser" && stage.shot_id && fetchShot && (
+                  <StageAsset
+                    key={stage.shot_id}
+                    id={stage.shot_id}
+                    fetchAsset={fetchShot}
+                    alt={`Screen of the product: ${stage.caption ?? stage.title}`}
+                  />
+                )}
+                {stage.text && stage.kind !== "browser" && <p>{stage.text}</p>}
                 {stage.url && (
                   <a className={ui.link} href={stage.url} target="_blank" rel="noreferrer">
                     Open the page being shown
@@ -370,9 +386,11 @@ export function Room({
 function StageAsset({
   id,
   fetchAsset,
+  alt = "Slide being shown",
 }: {
   id: string;
   fetchAsset: (id: string) => Promise<string | null>;
+  alt?: string;
 }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
@@ -389,5 +407,5 @@ function StageAsset({
   }, [id, fetchAsset]);
   if (!src) return null;
   // eslint-disable-next-line @next/next/no-img-element -- private blob URL, not optimisable
-  return <img src={src} alt="Slide being shown" className={ui.stageImage} />;
+  return <img src={src} alt={alt} className={ui.stageImage} />;
 }

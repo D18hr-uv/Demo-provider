@@ -19,6 +19,7 @@ from app.modules.demos.models import (
     DemoInvite,
     DemoParticipant,
     DemoSession,
+    DemoShot,
 )
 from app.modules.identity.models import User
 from app.modules.meeting import adapter as adapter_mod
@@ -138,6 +139,31 @@ def asset_for_guest(db: Session, raw: str | None, asset_id: uuid.UUID) -> DemoAs
     if asset is None:
         raise AppError("NOT_FOUND", "That file is not part of this demo.", 404)
     return asset
+
+
+def _shot(db: Session, session: DemoSession, shot_id: uuid.UUID) -> DemoShot:
+    shot = db.scalar(
+        select(DemoShot).where(
+            DemoShot.id == shot_id,
+            DemoShot.session_id == session.id,
+            DemoShot.tenant_id == session.tenant_id,
+        )
+    )
+    if shot is None:
+        raise AppError("NOT_FOUND", "That screenshot is not part of this session.", 404)
+    return shot
+
+
+def shot_for_guest(db: Session, raw: str | None, shot_id: uuid.UUID) -> DemoShot:
+    """A screenshot from this participant's own session only."""
+    _, session = participant(db, raw)
+    return _shot(db, session, shot_id)
+
+
+def shot_for_staff(
+    db: Session, tenant_id: uuid.UUID, session_id: uuid.UUID, shot_id: uuid.UUID
+) -> DemoShot:
+    return _shot(db, sessions.get_session(db, tenant_id, session_id), shot_id)
 
 
 def guest_state(db: Session, raw: str | None) -> dict[str, Any]:

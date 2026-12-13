@@ -40,6 +40,16 @@ export function GuestRoom({
     [participantToken],
   );
 
+  const fetchShot = useCallback(
+    async (shotId: string) => {
+      const r = await fetch(`${API_BASE_URL}/api/v1/public/demo-room/shots/${shotId}`, {
+        headers: { "X-Participant-Token": participantToken },
+      });
+      return r.ok ? URL.createObjectURL(await r.blob()) : null;
+    },
+    [participantToken],
+  );
+
   const pollState = useCallback(async () => {
     const r = await apiRequest<RoomState>("GET", "/api/v1/public/demo-room/state", {
       init: { headers: { "X-Participant-Token": participantToken } },
@@ -82,6 +92,7 @@ export function GuestRoom({
         devices={phase.devices}
         pollState={pollState}
         fetchAsset={fetchAsset}
+        fetchShot={fetchShot}
         onLeave={onLeave}
       />
     );

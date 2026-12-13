@@ -51,6 +51,18 @@ export function StaffRoom() {
     [demoId, activeTenantId],
   );
 
+  const fetchShot = useCallback(
+    async (shotId: string) => {
+      if (!activeTenantId) return null;
+      const r = await fetch(`${API_BASE_URL}/api/v1/demo-sessions/${id}/shots/${shotId}`, {
+        headers: { "X-Tenant-ID": activeTenantId },
+        credentials: "include",
+      });
+      return r.ok ? URL.createObjectURL(await r.blob()) : null;
+    },
+    [id, activeTenantId],
+  );
+
   async function enter(choice: DeviceChoice) {
     const r = await apiRequest<RoomAccess>("POST", `/api/v1/demo-sessions/${id}/room-token`, {
       tenantId: activeTenantId,
@@ -153,6 +165,7 @@ export function StaffRoom() {
           devices={devices}
           pollState={pollState}
           fetchAsset={fetchAsset}
+          fetchShot={fetchShot}
           onLeave={() => setLeft(true)}
           controls={controls}
         />

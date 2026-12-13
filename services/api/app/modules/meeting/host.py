@@ -17,16 +17,30 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from pydantic import TypeAdapter
 from sqlalchemy import Engine, and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.modules.demos import invites, lifecycle, sessions
-from app.modules.demos.models import DemoConfig, DemoEvent, DemoParticipant, DemoSession
+from app.modules.demos.models import (
+    DemoConfig,
+    DemoEvent,
+    DemoParticipant,
+    DemoSession,
+    DemoShot,
+)
 from app.modules.demos.preview import answer_from_sources
+from app.modules.demos.schemas import Action, ClickAction, FillAction, InspectAction, OpenAction
+from app.modules.knowledge.storage import ObjectStore
 from app.modules.meeting import adapter as adapter_mod
+from app.modules.meeting.browser import ActionFailed, BrowserLike
 from app.modules.meeting.control import ai_may_act
 from app.modules.meeting.rooms import OPEN, room_name
 from app.modules.meeting.transport import RoomClient
+from app.modules.usage import service as usage
+
+BrowserFactory = Callable[[list[str], list[str], Callable[[str, str], None]], BrowserLike]
 
 log = logging.getLogger("aisw.host")
 
@@ -122,6 +136,8 @@ class HostEngine:
         worker_id: str,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         step_seconds: int = 40,
+        browser_factory: BrowserFactory | None = None,
+        store: ObjectStore | None = None,
     ) -> None:
         self.db_engine, self.session_id, self.room = db_engine, session_id, room
         self.worker_id, self.clock, self.step_seconds = worker_id, clock, step_seconds
@@ -134,6 +150,10 @@ class HostEngine:
         self.greet: deque[str] = deque(maxlen=MAX_QUEUE)
         self.greeted: set[str] = set()
         self.last_question: dict[str, datetime] = {}
+        self.browser_factory = browser_factory
+        self.browser: BrowserLike | None = None
+        self.browser_broken = False
+        self.store = store or ObjectStore(get_settings().storage_dir)
         self.room.on_data(self._on_data)
         self.room.on_join(self._on_join)
 
@@ -263,6 +283,7 @@ class HostEngine:
             lifecycle.transition(db, session, "failed", "ai-host", "HOST_FAILED")
         session.host_state = "ended"
         invites.revoke_all(db, session)
+        await self.close_browser()
         try:
             await asyncio.to_thread(adapter_mod.get_adapter().close_room, room_name(session))
         except Exception:  # noqa: BLE001 — the room empties and expires on its own
@@ -317,6 +338,131 @@ class HostEngine:
             return
         if await self._say("stage", self._stage(nxt), "step.shown", step=nxt):
             self.last_step_at = now
+            await self._run_actions(nxt)
+
+    # --- browser demo (P10) ----------------------------------------------------------------------
+    async def close_browser(self) -> None:
+        browser, self.browser = self.browser, None
+        if browser is not None:
+            try:
+                await browser.close()
+            except Exception:  # noqa: BLE001 — the process is going away either way
+                log.warning("browser close failed for %s", self.session_id)
+
+    def _on_blocked(self, url: str, reason: str) -> None:
+        with Session(self.db_engine) as db, db.begin():
+            session = db.get(DemoSession, self.session_id)
+            if session is not None:
+                lifecycle.event(
+                    db,
+                    session,
+                    "browser.blocked",
+                    "ai-host",
+                    {"url": url[:300], "reason": reason[:200]},
+                )
+
+    def _caption(self, action: Any, text: str | None) -> str:
+        who = self.host_name
+        if isinstance(action, OpenAction):
+            return f"{who} opened {action.label}"
+        if isinstance(action, ClickAction):
+            return f"{who} clicked {action.label}"
+        if isinstance(action, FillAction):
+            return f"{who} typed “{action.value}” into {action.label}"
+        assert isinstance(action, InspectAction)
+        return f"{who} pointed at {action.label}" + (f": {text}" if text else "")
+
+    async def _run_actions(self, index: int) -> None:
+        step = self.snap.get("steps", [])[index]
+        raw = (step.get("config") or {}).get("actions") or []
+        if not raw or self.browser_factory is None or self.browser_broken:
+            return
+        actions = TypeAdapter(list[Action]).validate_python(raw)
+        tools = self.snap.get("tools") or {}
+        if self.browser is None:
+            self.browser = self.browser_factory(
+                list(tools.get("allowed_domains", [])),
+                list(get_settings().demo_sandbox_origins),
+                self._on_blocked,
+            )
+            await self.browser.start()
+        for i, action in enumerate(actions):
+            with Session(self.db_engine) as db:
+                if not ai_may_act(db, self.session_id):
+                    return  # a person took over: the rest of the step is theirs
+            try:
+                result = await self.browser.run(action)
+            except ActionFailed as exc:
+                await self._browser_failed(index, exc.reason)
+                return
+            caption = self._caption(action, result.text)
+            key, _sha = await asyncio.to_thread(self.store.put, self.tenant_id(), result.png)
+            with Session(self.db_engine) as db, db.begin():
+                shot = DemoShot(
+                    tenant_id=self.tenant_id(),
+                    session_id=self.session_id,
+                    object_key=key,
+                    caption=caption,
+                    page_url=result.url[:500],
+                    size_bytes=len(result.png),
+                )
+                db.add(shot)
+                db.flush()
+                shot_id = str(shot.id)
+            payload = {
+                **self._stage(index),
+                "kind": "browser",
+                "caption": caption,
+                "shot_id": shot_id,
+            }
+            said = await self._say(
+                "stage",
+                payload,
+                "browser.action",
+                data={"action": action.type, "label": action.label, "shot_id": shot_id},
+            )
+            if not said:
+                return
+            with Session(self.db_engine) as db, db.begin():
+                usage.record(
+                    db,
+                    self.tenant_id(),
+                    "browser.action",
+                    "local-browser",
+                    "LOCAL",
+                    "action",
+                    1,
+                    f"browser:{self.session_id}:{index}:{i}",
+                    source_ref=str(self.session_id),
+                    metadata={"action": action.type},
+                )
+
+    async def _browser_failed(self, index: int, reason: str) -> None:
+        """Spec: stop the browser and continue with the approved step content."""
+        self.browser_broken = True
+        await self.close_browser()
+        with Session(self.db_engine) as db, db.begin():
+            session = db.get(DemoSession, self.session_id)
+            if session is not None:
+                lifecycle.event(
+                    db,
+                    session,
+                    "browser.failed",
+                    "ai-host",
+                    {"step": index, "reason": reason[:300]},
+                )
+        await self._say("stage", self._stage(index), "step.reshown", data={"index": index})
+
+    _tenant: uuid.UUID | None = None
+
+    def tenant_id(self) -> uuid.UUID:
+        if self._tenant is None:
+            with Session(self.db_engine) as db:
+                self._tenant = db.scalar(
+                    select(DemoSession.tenant_id).where(DemoSession.id == self.session_id)
+                )
+        assert self._tenant is not None
+        return self._tenant
 
     def _person_presenting_at(self, at: datetime) -> bool:
         """Who was in control when the question arrived decides who answers it."""
