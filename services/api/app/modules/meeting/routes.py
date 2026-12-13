@@ -11,11 +11,12 @@ from app.core.errors import AppError
 from app.core.permissions import role_has
 from app.modules.identity.dependencies import DbDep
 from app.modules.meeting import adapter as adapter_mod
-from app.modules.meeting import rooms
+from app.modules.meeting import control, rooms
 from app.modules.tenants.dependencies import TenantContext, require_permission
 
 router = APIRouter(tags=["meeting"])
 Reader = Annotated[TenantContext, Depends(require_permission("demo.read"))]
+Scheduler = Annotated[TenantContext, Depends(require_permission("demo.schedule"))]
 
 
 class RoomTokenIn(BaseModel):
@@ -34,3 +35,18 @@ def room_token(session_id: uuid.UUID, body: RoomTokenIn, ctx: Reader, db: DbDep)
     if body.role == "cohost" and not role_has(ctx.role, "demo.schedule"):
         raise AppError("FORBIDDEN", "You do not have permission for this action.", 403)
     return ok(rooms.staff_token(db, ctx.tenant_id, ctx.user_id, session_id, body.role))
+
+
+@router.post("/demo-sessions/{session_id}/takeover")
+def takeover(session_id: uuid.UUID, ctx: Scheduler, db: DbDep) -> dict[str, Any]:
+    return ok(control.takeover(db, ctx.tenant_id, session_id, ctx.user_id))
+
+
+@router.post("/demo-sessions/{session_id}/return-to-ai")
+def return_to_ai(session_id: uuid.UUID, ctx: Scheduler, db: DbDep) -> dict[str, Any]:
+    return ok(control.return_to_ai(db, ctx.tenant_id, session_id, ctx.user_id))
+
+
+@router.post("/demo-sessions/{session_id}/end")
+def end(session_id: uuid.UUID, ctx: Scheduler, db: DbDep) -> dict[str, Any]:
+    return ok(control.end_session(db, ctx.tenant_id, session_id, ctx.user_id))
