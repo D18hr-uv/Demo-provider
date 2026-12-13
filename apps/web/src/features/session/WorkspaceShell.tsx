@@ -33,6 +33,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
               <Link href="/conversations">Conversations</Link>
               <Link href="/demos">Demo Studio</Link>
               <Link href="/approvals">Approvals</Link>
+              <Link href="/usage">Usage</Link>
             </nav>
             <span className={ui.badge}>Prototype auth</span>
             <span className={ui.spacer} />

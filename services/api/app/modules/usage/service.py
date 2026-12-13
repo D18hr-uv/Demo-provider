@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -92,4 +92,77 @@ def out(e: UsageEvent) -> dict[str, Any]:
         "source_ref": e.source_ref,
         "status": e.status,
         "occurred_at": iso(e.occurred_at),
+    }
+
+
+COST_BASIS = "prototype rate card estimate, not invoice-reconciled"
+
+
+def month_start(at: datetime) -> datetime:
+    return at.astimezone(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def next_month(at: datetime) -> datetime:
+    start = month_start(at)
+    return (
+        start.replace(year=start.year + 1, month=1)
+        if start.month == 12
+        else start.replace(month=start.month + 1)
+    )
+
+
+def summary(db: Session, tenant_id: uuid.UUID, start: datetime, end: datetime) -> dict[str, Any]:
+    """Usage in [start, end) grouped by feature, provider and mode (FR-AN-002)."""
+    q = (
+        select(
+            UsageEvent.feature,
+            UsageEvent.unit,
+            UsageEvent.provider,
+            UsageEvent.mode,
+            func.sum(UsageEvent.quantity),
+            func.sum(UsageEvent.estimated_cost_minor),
+            func.sum(UsageEvent.customer_charge_minor),
+        )
+        .where(
+            UsageEvent.tenant_id == tenant_id,
+            UsageEvent.occurred_at >= start,
+            UsageEvent.occurred_at < end,
+        )
+        .group_by(UsageEvent.feature, UsageEvent.unit, UsageEvent.provider, UsageEvent.mode)
+        .order_by(UsageEvent.feature, UsageEvent.provider)
+    )
+    rows = [
+        {
+            "feature": f,
+            "unit": u,
+            "provider": p,
+            "mode": m,
+            "quantity": int(qty),
+            "estimated_cost_minor": int(cost),
+            "customer_charge_minor": int(charge),
+        }
+        for f, u, p, m, qty, cost, charge in db.execute(q)
+    ]
+    return {
+        "period": {"from": iso(start), "to": iso(end), "timezone": "UTC"},
+        "currency": rates.CURRENCY,
+        "rate_card_version": rates.RATE_CARD_VERSION,
+        "rows": rows,
+        "totals": {
+            "estimated_cost_minor": sum(r["estimated_cost_minor"] for r in rows),
+            "customer_charge_minor": sum(r["customer_charge_minor"] for r in rows),
+        },
+        "cost_basis": COST_BASIS,
+        "computed_at": iso(datetime.now(UTC)),
+    }
+
+
+def rate_card() -> dict[str, Any]:
+    return {
+        "version": rates.RATE_CARD_VERSION,
+        "currency": rates.CURRENCY,
+        "rates": [
+            {"feature": f, "unit": u, "cost_minor": c, "charge_minor": ch}
+            for f, (u, c, ch) in rates.RATES.items()
+        ],
     }
