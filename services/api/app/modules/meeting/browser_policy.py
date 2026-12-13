@@ -31,7 +31,7 @@ def origin(url: str) -> str:
     return f"{p.scheme}://{(p.hostname or '').lower()}:{port}"
 
 
-def _public(ip: str) -> bool:
+def is_public(ip: str) -> bool:
     addr = ipaddress.ip_address(ip.split("%", 1)[0])
     if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
         addr = addr.ipv4_mapped
@@ -72,6 +72,6 @@ def check_url(
     ips = {info[4][0] for info in infos}
     if not ips:
         return Verdict(False, f"{host} does not resolve")
-    if not all(_public(ip) for ip in ips):
+    if not all(is_public(ip) for ip in ips):
         return Verdict(False, f"{host} resolves to a private or internal address")
     return Verdict(True, "allowed domain")

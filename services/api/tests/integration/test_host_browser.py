@@ -308,3 +308,67 @@ async def _async_run_to_browser_step(eng: host.HostEngine, clock: Clock) -> None
     await eng.tick()
     clock.at += timedelta(seconds=41)
     await eng.tick()
+
+
+def test_questions_are_answered_between_actions(  # type: ignore[no-untyped-def]
+    api, clean_db: Engine, sim, tmp_path: Path
+) -> None:
+    """A guest asking mid-walkthrough is answered before the walkthrough ends (review I3)."""
+    s, sess, g, pt = _browser_demo(api, clean_db)
+    row = _session(clean_db, sess["id"])
+    clock, room = Clock(row.start_at), FakeRoom()
+
+    class Asks(FakeBrowser):
+        async def run(self, action: Any):  # type: ignore[no-untyped-def]
+            if not self.done:
+                room.receive("p-1", "Ana", "question", {"text": "What does this page show?"})
+            return await super().run(action)
+
+    eng = _engine(clean_db, sess["id"], clock, room, Asks(), tmp_path)
+    _run_to_browser_step(eng, clock)
+    kinds = [m["payload"].get("kind") for m in room.sent if m["topic"] in ("chat", "stage")]
+    first_answer = kinds.index("answer")
+    last_browser = len(kinds) - 1 - kinds[::-1].index("browser")
+    assert first_answer < last_browser
+
+
+def test_ending_mid_walkthrough_stops_actions_and_saves_nothing_more(  # type: ignore[no-untyped-def]
+    api, clean_db: Engine, sim, tmp_path: Path
+) -> None:
+    """Staff end during an action: no further screenshot is stored or shown (review I4)."""
+    s, sess, g, pt = _browser_demo(api, clean_db)
+    row = _session(clean_db, sess["id"])
+    clock, room = Clock(row.start_at), FakeRoom()
+
+    class Ended(FakeBrowser):
+        async def run(self, action: Any):  # type: ignore[no-untyped-def]
+            result = await super().run(action)
+            if len(self.done) == 1:
+                r = s["c"].post(f"/api/v1/demo-sessions/{sess['id']}/end", headers=s["h"], json={})
+                assert r.status_code == 200, r.text
+            return result
+
+    browser = Ended()
+    eng = _engine(clean_db, sess["id"], clock, room, browser, tmp_path)
+    _run_to_browser_step(eng, clock)
+    assert len(browser.done) == 1
+    assert not [m for m in room.sent if m["payload"].get("kind") == "browser"]
+    with Session(clean_db) as db:
+        assert db.scalar(select(func.count()).select_from(DemoShot)) == 0
+    assert "host.paused" not in _events(clean_db, sess["id"])
+
+
+def test_actions_stop_at_the_scheduled_end(  # type: ignore[no-untyped-def]
+    api, clean_db: Engine, sim, tmp_path: Path
+) -> None:
+    s, sess, g, pt = _browser_demo(api, clean_db)
+    row = _session(clean_db, sess["id"])
+    clock, room, browser = Clock(row.start_at), FakeRoom(), FakeBrowser()
+
+    async def sleep(seconds: float) -> None:
+        clock.at = row.end_at  # the walkthrough ran into the end of the slot
+
+    eng = _engine(clean_db, sess["id"], clock, room, browser, tmp_path)
+    eng.sleep = sleep
+    _run_to_browser_step(eng, clock)
+    assert len(browser.done) == 1

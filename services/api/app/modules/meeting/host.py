@@ -263,8 +263,7 @@ class HostEngine:
                 break
             self.greet.popleft()
         await self._next_step(now)
-        for _ in range(min(ANSWERS_PER_TICK, len(self.questions))):
-            await self._answer(*self.questions.popleft())
+        await self._serve_guests()
         return True
 
     _paused_recorded = False
@@ -350,7 +349,7 @@ class HostEngine:
         browser, self.browser = self.browser, None
         if browser is not None:
             try:
-                await asyncio.wait_for(browser.close(), 10)
+                await asyncio.wait_for(browser.close(), 20)  # inner close is bounded at 10 s
             except Exception:  # noqa: BLE001 — the process is going away either way
                 log.warning("browser close failed for %s", self.session_id)
 
@@ -406,13 +405,22 @@ class HostEngine:
         for i, action in enumerate(actions):
             if i > 0:
                 await self.sleep(self.action_dwell)
+                await self._serve_guests()  # questions and newcomers do not wait for the step
             with Session(self.db_engine) as db, db.begin():
                 if not heartbeat(db, self.session_id, self.worker_id, self.clock()):
                     return  # our lease is gone
             with Session(self.db_engine) as db:
                 if not ai_may_act(db, self.session_id):
                     return  # a person took over: the rest of the step is theirs
+                end_at = db.scalar(
+                    select(DemoSession.end_at).where(DemoSession.id == self.session_id)
+                )
+                if end_at is not None and self.clock() >= end_at:
+                    return  # the slot is over: the next tick ends the session
             result = await asyncio.wait_for(self.browser.run(action), self.browser_deadline)
+            with Session(self.db_engine) as db:
+                if not ai_may_act(db, self.session_id):
+                    return  # ended or taken over while it ran: keep nothing from it
             caption = self._caption(action, result.text)
             key, _sha = await asyncio.to_thread(self.store.put, self.tenant_id(), result.png)
             with Session(self.db_engine) as db, db.begin():
@@ -454,6 +462,14 @@ class HostEngine:
                     source_ref=str(self.session_id),
                     metadata={"action": action.type},
                 )
+
+    async def _serve_guests(self) -> None:
+        while self.greet:
+            if not await self._welcome(self.greet[0]):
+                break
+            self.greet.popleft()
+        for _ in range(min(ANSWERS_PER_TICK, len(self.questions))):
+            await self._answer(*self.questions.popleft())
 
     async def _browser_failed(self, index: int, reason: str) -> None:
         """Spec: stop the browser and continue with the approved step content."""
