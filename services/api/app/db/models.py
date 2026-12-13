@@ -12,6 +12,17 @@ from app.modules.conversations.models import (
     WebhookEvent,
 )
 from app.modules.crm.models import Activity, Company, Contact, Lead, LeadSource, PipelineStage
+from app.modules.demos.models import (
+    BookingLink,
+    DemoAsset,
+    DemoConfig,
+    DemoEvent,
+    DemoInvite,
+    DemoParticipant,
+    DemoSession,
+    DemoStep,
+    DemoVersion,
+)
 from app.modules.governance.models import PolicyDecision
 from app.modules.identity.models import User, UserSession
 from app.modules.knowledge.models import KnowledgeChunk, KnowledgeJob, KnowledgeSource
@@ -27,9 +38,21 @@ from app.modules.orchestration.models import (
 )
 from app.modules.qualification.models import IcpProfile, LeadScore, ScoreOverride
 from app.modules.research.models import ResearchItem, ResearchRun
+from app.modules.scheduling.models import AvailabilitySchedule, Booking
 from app.modules.tenants.models import Membership, Tenant, Workspace
 
 __all__ = [
+    "AvailabilitySchedule",
+    "Booking",
+    "BookingLink",
+    "DemoAsset",
+    "DemoConfig",
+    "DemoEvent",
+    "DemoInvite",
+    "DemoParticipant",
+    "DemoSession",
+    "DemoStep",
+    "DemoVersion",
     "ChatWidget",
     "CommunicationAttempt",
     "Conversation",
