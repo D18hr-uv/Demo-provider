@@ -9,6 +9,8 @@ lock. A takeover that commits first therefore stops the message; one that arrive
 publish waits for it. Steps, questions and answers are recorded as session events for the report.
 """
 
+import asyncio
+import logging
 import uuid
 from collections import deque
 from collections.abc import Callable
@@ -26,10 +28,23 @@ from app.modules.meeting.control import ai_may_act
 from app.modules.meeting.rooms import OPEN, room_name
 from app.modules.meeting.transport import RoomClient
 
+log = logging.getLogger("aisw.host")
+
 LEASE = timedelta(seconds=30)
 MAX_QUESTION = 500
 MAX_QUEUE = 20
 HOST_IDENTITY = "ai-host"
+PUBLISH_TIMEOUT = 3.0  # seconds a message may take while the session row is locked
+QUESTION_GAP = timedelta(seconds=5)  # one question per guest per 5 s
+ANSWERS_PER_TICK = 3
+
+
+class LostLease(Exception):
+    """Another worker owns this session now: stop without touching it."""
+
+
+class _PublishTimeout(Exception):
+    pass
 
 
 def claim_due(db: Session, worker_id: str, now: datetime) -> list[uuid.UUID]:
@@ -92,6 +107,10 @@ def mark_fallback(db: Session, session_id: uuid.UUID, worker_id: str, reason: st
         return
     session.host_state = "fallback"
     lifecycle.event(db, session, "host.fallback", "ai-host", {"reason": reason[:200]})
+    if session.status == "live":
+        # Spec runbook: mark the session DEGRADED and never claim it completed. The session page
+        # shows the team that the AI host could not continue; the scheduler ends it at end time.
+        lifecycle.transition(db, session, "degraded", "ai-host", "HOST_UNAVAILABLE")
 
 
 class HostEngine:
@@ -106,12 +125,15 @@ class HostEngine:
     ) -> None:
         self.db_engine, self.session_id, self.room = db_engine, session_id, room
         self.worker_id, self.clock, self.step_seconds = worker_id, clock, step_seconds
-        self.questions: deque[tuple[str, str, str]] = deque(maxlen=MAX_QUEUE)
+        # (identity, name, text, received at wall-clock time)
+        self.questions: deque[tuple[str, str, str, datetime]] = deque(maxlen=MAX_QUEUE)
         self.disclosed = False
         self.last_step_at: datetime | None = None
         self.snap: dict[str, Any] = {}
         self.host_name = "AI host"
         self.greet: deque[str] = deque(maxlen=MAX_QUEUE)
+        self.greeted: set[str] = set()
+        self.last_question: dict[str, datetime] = {}
         self.room.on_data(self._on_data)
         self.room.on_join(self._on_join)
 
@@ -120,12 +142,21 @@ class HostEngine:
         if topic != "question" or identity == HOST_IDENTITY:
             return
         text = str(payload.get("text", "")).strip()[:MAX_QUESTION]
-        if text:
-            self.questions.append((identity, name[:60], text))
+        if not text:
+            return
+        now = self.clock()
+        last = self.last_question.get(identity)
+        if last is not None and now - last < QUESTION_GAP:
+            return  # one question per guest every few seconds; the rest are dropped
+        self.last_question[identity] = now
+        self.questions.append((identity, name[:60], text, datetime.now(UTC)))
 
     def _on_join(self, identity: str, name: str) -> None:
-        if identity != HOST_IDENTITY:
-            self.greet.append(name[:60] or "there")
+        # Greet each guest once; staff (observers, co-hosts) are not announced to the room.
+        if identity == HOST_IDENTITY or identity.startswith("staff-") or identity in self.greeted:
+            return
+        self.greeted.add(identity)
+        self.greet.append(name[:60] or "there")
 
     # --- lifecycle ---------------------------------------------------------------------------
     def token(self) -> str:
@@ -135,30 +166,43 @@ class HostEngine:
             name = room_name(session)
         return adapter_mod.get_adapter().token(name, HOST_IDENTITY, self.host_name, "ai-host")
 
+    def _owned(self, session: DemoSession) -> bool:
+        return session.host_worker_id == self.worker_id and session.host_state in (
+            "claimed",
+            "connected",
+        )
+
     async def start(self) -> None:
-        """Connect (the caller retries/falls back), then disclose."""
-        with Session(self.db_engine) as db, db.begin():
-            session = db.get(DemoSession, self.session_id, with_for_update=True)
+        """Connect (the caller retries/falls back), then disclose. Raises LostLease if another
+        worker took the session meanwhile."""
+        with Session(self.db_engine) as db:
+            session = db.get(DemoSession, self.session_id)
             assert session is not None
+            if not self._owned(session):
+                raise LostLease()
             demo = db.get(DemoConfig, session.demo_config_id)
             assert demo is not None
             self.snap = sessions.published(db, demo, session.demo_version)
             host = self.snap.get("host") or {}
             self.host_name = str(host.get("name") or "AI host")
-            name = room_name(session)
-            adapter = adapter_mod.get_adapter()
-            adapter.ensure_room(name, session.capacity + 4)
-            session.room_ref, session.provider_mode = name, adapter.capabilities().mode
-        await self.room.connect(adapter.url, self.token())
+            name, capacity = room_name(session), session.capacity
+        adapter = adapter_mod.get_adapter()
+        # The adapter talks to the room server synchronously: keep the event loop (and the other
+        # sessions' heartbeats) free while it does.
+        await asyncio.to_thread(adapter.ensure_room, name, capacity + 4)
+        await self.room.connect(adapter.url, await asyncio.to_thread(self.token))
         with Session(self.db_engine) as db, db.begin():
             session = db.get(DemoSession, self.session_id, with_for_update=True)
             assert session is not None
+            if not self._owned(session):
+                raise LostLease()
             seen = db.scalar(
                 select(func.count()).where(
                     DemoEvent.session_id == session.id, DemoEvent.event_type == "host.joined"
                 )
             )
-            session.host_state, session.host_worker_id = "connected", self.worker_id
+            session.room_ref, session.provider_mode = name, adapter.capabilities().mode
+            session.host_state = "connected"
             session.host_heartbeat_at = self.clock()
             lifecycle.event(
                 db,
@@ -194,12 +238,8 @@ class HostEngine:
                 break
             self.greet.popleft()
         await self._next_step(now)
-        while self.questions:
-            await self._answer(*self.questions[0])
-            if not self._paused_recorded:
-                self.questions.popleft()
-            else:
-                break
+        for _ in range(min(ANSWERS_PER_TICK, len(self.questions))):
+            await self._answer(*self.questions.popleft())
         return True
 
     _paused_recorded = False
@@ -217,11 +257,16 @@ class HostEngine:
         )
 
     async def _finish(self, db: Session, session: DemoSession) -> bool:
-        if session.status in ("live", "degraded"):
+        if session.status == "live":
             lifecycle.transition(db, session, "completed", "ai-host", "Scheduled end")
+        elif session.status == "degraded":
+            lifecycle.transition(db, session, "failed", "ai-host", "HOST_FAILED")
         session.host_state = "ended"
         invites.revoke_all(db, session)
-        adapter_mod.get_adapter().close_room(room_name(session))
+        try:
+            await asyncio.to_thread(adapter_mod.get_adapter().close_room, room_name(session))
+        except Exception:  # noqa: BLE001 — the room empties and expires on its own
+            log.warning("could not close room for %s", self.session_id)
         try:
             await self.room.disconnect()
         except Exception:  # noqa: BLE001 — the room is closing anyway
@@ -273,7 +318,34 @@ class HostEngine:
         if await self._say("stage", self._stage(nxt), "step.shown", step=nxt):
             self.last_step_at = now
 
-    async def _answer(self, identity: str, name: str, text: str) -> None:
+    def _person_presenting_at(self, at: datetime) -> bool:
+        """Who was in control when the question arrived decides who answers it."""
+        with Session(self.db_engine) as db:
+            last = db.scalar(
+                select(DemoEvent.event_type)
+                .where(
+                    DemoEvent.session_id == self.session_id,
+                    DemoEvent.event_type.in_(("control.taken_over", "control.returned")),
+                    DemoEvent.occurred_at <= at,
+                )
+                .order_by(DemoEvent.occurred_at.desc(), DemoEvent.seq.desc())
+                .limit(1)
+            )
+        return last == "control.taken_over"
+
+    async def _answer(self, identity: str, name: str, text: str, received_at: datetime) -> None:
+        if self._person_presenting_at(received_at):
+            with Session(self.db_engine) as db, db.begin():
+                session = db.get(DemoSession, self.session_id)
+                if session is not None:
+                    lifecycle.event(
+                        db,
+                        session,
+                        "question.asked",
+                        "guest",
+                        {"by": identity, "text": text, "for_presenter": True},
+                    )
+            return
         with Session(self.db_engine) as db:
             tenant_id = db.scalar(
                 select(DemoSession.tenant_id).where(DemoSession.id == self.session_id)
@@ -306,29 +378,48 @@ class HostEngine:
         pre: tuple[str, dict[str, Any]] | None = None,
         data: dict[str, Any] | None = None,
     ) -> bool:
-        with Session(self.db_engine) as db, db.begin():
-            if not ai_may_act(db, self.session_id, lock=True):
+        try:
+            with Session(self.db_engine) as db, db.begin():
+                if not ai_may_act(db, self.session_id, lock=True):
+                    session = db.get(DemoSession, self.session_id)
+                    if session is not None:
+                        if not self._paused_recorded:
+                            lifecycle.event(
+                                db, session, "host.paused", "ai-host", {"skipped": event_type}
+                            )
+                        if pre:
+                            # A person is presenting: the question is theirs (they see it in the
+                            # staff room); the AI does not answer it later.
+                            lifecycle.event(
+                                db, session, pre[0], "guest", {**pre[1], "for_presenter": True}
+                            )
+                    self._paused_recorded = True
+                    return False
                 session = db.get(DemoSession, self.session_id)
-                if session is not None and not self._paused_recorded:
-                    lifecycle.event(db, session, "host.paused", "ai-host", {"skipped": event_type})
-                self._paused_recorded = True
-                return False
-            self._paused_recorded = False
-            session = db.get(DemoSession, self.session_id)
-            assert session is not None
-            if pre:
-                lifecycle.event(db, session, pre[0], "guest", pre[1])
-            message = {"type": topic, "from": HOST_IDENTITY, "name": self.host_name, **payload}
-            await self.room.publish(topic, message)
-            if step is not None:
-                session.current_step = step
-            lifecycle.event(
-                db,
-                session,
-                event_type,
-                "ai-host",
-                data
-                if data is not None
-                else {k: payload.get(k) for k in ("index", "title", "kind")},
-            )
+                assert session is not None
+                if session.host_worker_id != self.worker_id or session.host_state != "connected":
+                    return False  # our lease is gone: another worker hosts this session
+                self._paused_recorded = False
+                if pre:
+                    lifecycle.event(db, session, pre[0], "guest", pre[1])
+                message = {"type": topic, "from": HOST_IDENTITY, "name": self.host_name, **payload}
+                try:
+                    # Bounded: a takeover waits on this row lock, never on a stalled network.
+                    await asyncio.wait_for(self.room.publish(topic, message), PUBLISH_TIMEOUT)
+                except TimeoutError as exc:
+                    raise _PublishTimeout() from exc
+                if step is not None:
+                    session.current_step = step
+                lifecycle.event(
+                    db,
+                    session,
+                    event_type,
+                    "ai-host",
+                    data
+                    if data is not None
+                    else {k: payload.get(k) for k in ("index", "title", "kind")},
+                )
+        except _PublishTimeout:
+            log.warning("publish timed out for %s; nothing recorded", self.session_id)
+            return False
         return True

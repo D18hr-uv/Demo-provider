@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAutosave } from "./autosave";
+import { createAutosave, draftEditor } from "./autosave";
 
 describe("createAutosave", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -52,5 +52,17 @@ describe("createAutosave", () => {
     saver.change("x");
     await vi.advanceTimersByTimeAsync(10);
     expect(saver.pending()).toBe(true);
+  });
+});
+
+describe("draftEditor", () => {
+  it("keeps every field when two edits land before the page re-renders", () => {
+    const ed = draftEditor<{ a: string; b: string }>();
+    ed.reset({ a: "", b: "" });
+    ed.set("a", "agent");
+    expect(ed.set("b", "objective")).toEqual({ a: "agent", b: "objective" });
+  });
+  it("ignores edits before a draft is loaded", () => {
+    expect(draftEditor<{ a: string }>().set("a", "x")).toBeNull();
   });
 });

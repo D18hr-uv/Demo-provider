@@ -60,3 +60,18 @@ export function roomStatusText(state: ConnState): string {
     disconnected: "Disconnected",
   }[state];
 }
+
+const AI = "ai-host";
+
+/** A guest's question goes to the AI host and the team only, never to other guests. */
+export function questionRecipients(identities: string[]): string[] {
+  return [AI, ...identities.filter((i) => i.startsWith("staff-"))];
+}
+
+/** The staff room shows guests' questions so a person presenting can answer them. */
+export function parseGuestQuestion(topic: string, payload: unknown): string | null {
+  if (topic !== "question" || !payload || typeof payload !== "object") return null;
+  const t = (payload as Record<string, unknown>).text;
+  if (!str(t) || !t.trim()) return null;
+  return t.trim().slice(0, 500);
+}

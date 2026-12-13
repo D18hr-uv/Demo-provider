@@ -45,16 +45,25 @@ async def run_session(
     last: Exception | None = None
     for delay in (0.0, *retry_delays):
         await asyncio.sleep(delay)
+        with Session(engine) as db, db.begin():
+            # Renew the lease before each attempt so no other worker takes over mid-retry.
+            if not host.heartbeat(db, session_id, worker_id, datetime.now(UTC)):
+                await _quietly_disconnect(room)
+                return
         try:
             await eng.start()
             last = None
             break
+        except host.LostLease:
+            await _quietly_disconnect(room)
+            return
         except Exception as exc:  # noqa: BLE001 — any connect failure counts as a retry
             last = exc
             log.warning("host could not join %s: %s", session_id, exc)
     if last is not None:
         with Session(engine) as db, db.begin():
             host.mark_fallback(db, session_id, worker_id, str(last))
+        await _quietly_disconnect(room)
         return
     ticks = 0
     try:
@@ -69,10 +78,14 @@ async def run_session(
             host.release(db, session_id, worker_id)
         raise
     finally:
-        try:
-            await room.disconnect()
-        except Exception:  # noqa: BLE001
-            pass
+        await _quietly_disconnect(room)
+
+
+async def _quietly_disconnect(room: RoomClient) -> None:
+    try:
+        await room.disconnect()
+    except Exception:  # noqa: BLE001 — leaving a room that is already gone
+        pass
 
 
 async def poll_once(
@@ -90,8 +103,10 @@ async def poll_once(
         for sid in claimed:
             await run_session(engine, sid, worker_id, room_factory, max_ticks=max_ticks)
         return len(claimed)
+    for sid in [k for k, t in running.items() if t.done()]:
+        del running[sid]
     for sid in claimed:
-        if sid not in running or running[sid].done():
+        if sid not in running:
             running[sid] = asyncio.create_task(run_session(engine, sid, worker_id, room_factory))
     return len(claimed)
 

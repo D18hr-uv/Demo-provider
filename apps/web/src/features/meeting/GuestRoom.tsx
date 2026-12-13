@@ -74,7 +74,7 @@ export function GuestRoom({
     setPhase({ kind: "room", access: r.data, devices });
   }
 
-  const open = status === "waiting" || status === "live";
+  const open = status === "waiting" || status === "live" || status === "degraded";
   if (phase.kind === "room")
     return (
       <Room

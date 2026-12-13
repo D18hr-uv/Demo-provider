@@ -20,7 +20,7 @@ import {
 } from "./format";
 import { LinksPanel } from "./LinksPanel";
 import { PreviewPanel } from "./PreviewPanel";
-import { createAutosave } from "./autosave";
+import { createAutosave, draftEditor } from "./autosave";
 import type { Demo } from "./types";
 
 type Draft = Pick<
@@ -79,6 +79,8 @@ export function DemoEditor() {
   const editable = canManageDemos(activeMembership?.role);
   const [demo, setDemo] = useState<Demo | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const saver = useRef<ReturnType<typeof createAutosave<Draft>> | null>(null);
+  const [editor] = useState(() => draftEditor<Draft>());
   const [dirty, setDirty] = useState(false);
   const [save, setSave] = useState<SaveState>("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -88,16 +90,21 @@ export function DemoEditor() {
   const sources = useTenantData<Source[]>(activeTenantId, "/api/v1/knowledge/sources");
   const revision = useRef(0);
 
-  const receive = useCallback((r: Awaited<ReturnType<typeof apiRequest<Demo>>>) => {
-    if (!r.ok) {
-      setLoadError(r.error.message);
-      return;
-    }
-    revision.current = r.data.revision;
-    setDemo(r.data);
-    setDraft(draftOf(r.data));
-    setDirty(false);
-  }, []);
+  const receive = useCallback(
+    (r: Awaited<ReturnType<typeof apiRequest<Demo>>>) => {
+      if (!r.ok) {
+        setLoadError(r.error.message);
+        return;
+      }
+      revision.current = r.data.revision;
+      setDemo(r.data);
+      const loaded = draftOf(r.data);
+      editor.reset(loaded);
+      setDraft(loaded);
+      setDirty(false);
+    },
+    [editor],
+  );
 
   const load = useCallback(() => {
     apiRequest<Demo>("GET", `/api/v1/demos/${id}`, { tenantId: activeTenantId }).then(receive);
@@ -118,7 +125,6 @@ export function DemoEditor() {
     target.current = { id, tenantId: activeTenantId };
   }, [id, activeTenantId]);
 
-  const saver = useRef<ReturnType<typeof createAutosave<Draft>> | null>(null);
   useEffect(() => {
     const s = createAutosave<Draft>(
       async (value) => {
@@ -151,8 +157,9 @@ export function DemoEditor() {
   }, [applied]);
 
   function set<K extends keyof Draft>(key: K, value: Draft[K]) {
-    if (!draft || !editable) return;
-    const next = { ...draft, [key]: value };
+    if (!editable) return;
+    const next = editor.set(key, value);
+    if (!next) return;
     setDraft(next);
     setDirty(true);
     saver.current?.change(next);

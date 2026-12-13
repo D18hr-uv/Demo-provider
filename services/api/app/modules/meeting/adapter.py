@@ -4,12 +4,14 @@ LiveKitAdapter talks to a LiveKit server: the local `livekit-server --dev` now, 
 by changing only the URL, key and secret. SimulatedAdapter is for tests and says so."""
 
 import asyncio
+import ipaddress
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import lru_cache
 from typing import Protocol
+from urllib.parse import urlparse
 
 from livekit import api
 
@@ -51,6 +53,17 @@ class MeetingAdapter(Protocol):
     def healthy(self) -> bool: ...
 
 
+def _is_local(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    if host in ("localhost",) or host.endswith(".local"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_private
+
+
 def _voice() -> tuple[bool, str]:
     return False, "Voice is off: the budget flag for a voice provider is not enabled (text only)."
 
@@ -60,12 +73,13 @@ class LiveKitAdapter:
         self.url, self.api_url, self.key, self.secret = url, api_url, key, secret
 
     def capabilities(self) -> Capabilities:
-        local = any(h in self.url for h in ("127.0.0.1", "localhost", "192.168.", "10.", ".local"))
+        local = _is_local(self.url)
         voice, reason = _voice()
+        # A LiveKit Cloud project for the prototype is a provider sandbox, not production.
         return Capabilities(
             provider="livekit",
-            mode="LOCAL" if local else "CLOUD",
-            label="LOCAL — LiveKit on this computer" if local else "CLOUD — LiveKit Cloud",
+            mode="LOCAL" if local else "SANDBOX",
+            label="LOCAL — LiveKit on this computer" if local else "SANDBOX — LiveKit Cloud",
             video=True,
             audio=True,
             data=True,

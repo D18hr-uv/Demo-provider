@@ -11,13 +11,21 @@ import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useStat
 import ui from "@/components/ui/ui.module.css";
 import { utcText } from "@/features/demos/format";
 import type { DeviceChoice } from "./DeviceCheck";
-import { type ConnState, controllerText, parseHostMessage, roomStatusText } from "./roomMessages";
+import {
+  type ConnState,
+  controllerText,
+  parseGuestQuestion,
+  parseHostMessage,
+  questionRecipients,
+  roomStatusText,
+} from "./roomMessages";
 import { StaticPresentation } from "./StaticPresentation";
 import type { ChatMessage, RoomAccess, RoomState, StageMessage } from "./types";
 
 const AI = "ai-host";
 
-type Line = ChatMessage | { type: "mine"; text: string };
+type Line =
+  ChatMessage | { type: "mine"; text: string } | { type: "guest"; name: string; text: string };
 
 function Tile({ p }: { p: Participant }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -77,6 +85,8 @@ export function Room({
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const canPublish = access.role !== "observer";
+  const staff = access.role === "observer" || access.role === "cohost";
+  const [cooldown, setCooldown] = useState(false);
 
   const refresh = useCallback(() => {
     const r = roomRef.current;
@@ -116,11 +126,18 @@ export function Room({
       .on(RoomEvent.TrackMuted, refresh)
       .on(RoomEvent.TrackUnmuted, refresh)
       .on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
-        if (participant?.identity !== AI || !topic) return;
+        if (!participant || !topic) return;
         let data: unknown = null;
         try {
           data = JSON.parse(decoder.decode(payload));
         } catch {
+          return;
+        }
+        if (participant.identity !== AI) {
+          // Only the team receives guests' questions (see questionRecipients).
+          const q = staff ? parseGuestQuestion(topic, data) : null;
+          if (q)
+            setLines((l) => [...l, { type: "guest", name: participant.name || "Guest", text: q }]);
           return;
         }
         const msg = parseHostMessage(topic, data);
@@ -147,7 +164,7 @@ export function Room({
       void room.disconnect();
       roomRef.current = null;
     };
-  }, [access.url, access.token, canPublish, devices.camera, devices.microphone, refresh]);
+  }, [access.url, access.token, canPublish, staff, devices.camera, devices.microphone, refresh]);
 
   useEffect(() => {
     let live = true;
@@ -169,13 +186,17 @@ export function Room({
     const form = event.currentTarget;
     const text = String(new FormData(form).get("question") ?? "").trim();
     const room = roomRef.current;
-    if (!text || !room) return;
+    if (!text || !room || cooldown) return;
     await room.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({ text })), {
       reliable: true,
       topic: "question",
+      destinationIdentities: questionRecipients(Array.from(room.remoteParticipants.keys())),
     });
     setLines((l) => [...l, { type: "mine", text }]);
     form.reset();
+    // The host takes one question per guest every few seconds.
+    setCooldown(true);
+    setTimeout(() => setCooldown(false), 5000);
   }
 
   async function toggleMic() {
@@ -281,6 +302,10 @@ export function Room({
               <p key={i} className={ui.hint}>
                 You asked: {l.text}
               </p>
+            ) : l.type === "guest" ? (
+              <p key={i} data-kind="guest-question">
+                <strong>{l.name} asks:</strong> {l.text}
+              </p>
             ) : (
               <div key={i} data-kind={l.kind}>
                 {l.question && <p className={ui.hint}>Q: {l.question}</p>}
@@ -304,7 +329,7 @@ export function Room({
               placeholder="Ask the host a question"
               aria-label="Your question"
             />
-            <button type="submit" className={ui.button}>
+            <button type="submit" className={ui.button} disabled={cooldown}>
               Ask
             </button>
           </form>

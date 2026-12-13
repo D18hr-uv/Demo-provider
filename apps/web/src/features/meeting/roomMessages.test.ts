@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { controllerText, parseHostMessage, roomStatusText } from "./roomMessages";
+import {
+  controllerText,
+  parseGuestQuestion,
+  parseHostMessage,
+  questionRecipients,
+  roomStatusText,
+} from "./roomMessages";
 
 describe("parseHostMessage", () => {
   it("accepts the host's disclosure, answers and stage steps", () => {
@@ -60,5 +66,21 @@ describe("room texts", () => {
     expect(roomStatusText("connected")).toBe("Connected");
     expect(roomStatusText("reconnecting")).toBe("Connection lost — reconnecting…");
     expect(roomStatusText("disconnected")).toBe("Disconnected");
+  });
+});
+
+describe("guest questions", () => {
+  it("are sent only to the AI host and the team, never to other guests", () => {
+    expect(questionRecipients(["p-1", "staff-9", "ai-host", "p-2", "staff-3"])).toEqual([
+      "ai-host",
+      "staff-9",
+      "staff-3",
+    ]);
+  });
+  it("are read by the staff room from well-formed messages only", () => {
+    expect(parseGuestQuestion("question", { text: " How much? " })).toBe("How much?");
+    expect(parseGuestQuestion("question", { text: "" })).toBeNull();
+    expect(parseGuestQuestion("chat", { text: "hi" })).toBeNull();
+    expect(parseGuestQuestion("question", { text: "x".repeat(600) })?.length).toBe(500);
   });
 });

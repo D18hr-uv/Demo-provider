@@ -48,3 +48,22 @@ export function createAutosave<T>(
     cancel: () => timer && clearTimeout(timer),
   };
 }
+
+/**
+ * Holds the latest draft outside React state, so an edit made right after another (before the
+ * page re-renders) builds on it instead of on a stale copy that lacks the first edit.
+ */
+export function draftEditor<T extends object>() {
+  let current: T | null = null;
+  return {
+    reset(draft: T) {
+      current = draft;
+    },
+    /** Applies one edit to the latest draft; null if no draft is loaded yet. */
+    set<K extends keyof T>(key: K, value: T[K]): T | null {
+      if (current === null) return null;
+      current = { ...current, [key]: value };
+      return current;
+    },
+  };
+}

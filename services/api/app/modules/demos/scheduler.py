@@ -1,6 +1,7 @@
 """P8-07 session scheduler (worker pass). Every move is a conditional claim, so two workers
 ticking at once act once. A late worker catches a session up through each state in order."""
 
+import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -10,11 +11,14 @@ from sqlalchemy.orm import Session
 
 from app.modules.crm import service as crm
 from app.modules.crm.models import Lead
-from app.modules.demos import emails, lifecycle
+from app.modules.demos import emails, invites, lifecycle
 from app.modules.demos.models import DemoConfig, DemoParticipant, DemoSession
 from app.modules.scheduling.models import Booking
 
+log = logging.getLogger("aisw.scheduler")
+
 PREPARE_LEAD = timedelta(minutes=5)
+END_GRACE = timedelta(minutes=1)  # the AI host normally ends its own session at end time
 REMINDER_BEFORE = timedelta(hours=24)
 REMINDER_CUTOFF = timedelta(hours=1)
 
@@ -46,6 +50,7 @@ def _due(engine: Engine, status: str, before: str, now: datetime) -> list[uuid.U
             "open": start - timedelta(minutes=lobby),
             "late": start + timedelta(minutes=late),
             "end": end,
+            "overdue": end + END_GRACE,
         }[before]
         if at <= now:
             due.append(sid)
@@ -127,6 +132,26 @@ def _reminders(engine: Engine, now: datetime) -> int:
     return sent
 
 
+def _end_overdue(engine: Engine, sid: uuid.UUID, frm: str, now: datetime) -> bool:
+    """A live or degraded session whose host is gone still has to end: a live one ran and is
+    completed; a degraded one never claims completion (spec meeting-failure runbook)."""
+    from app.modules.meeting import adapter as adapter_mod
+
+    to, reason = ("completed", "SCHEDULED_END") if frm == "live" else ("failed", "HOST_FAILED")
+    with Session(engine) as db, db.begin():
+        session = lifecycle.claim(db, sid, frm, to, reason, now)
+        if session is None:
+            return False
+        session.host_state = "ended"
+        invites.revoke_all(db, session)
+        name = session.room_ref or f"demo-{session.id}"
+    try:
+        adapter_mod.get_adapter().close_room(name)
+    except Exception:  # noqa: BLE001 — an unreachable room server expires the room itself
+        log.warning("could not close room %s", name)
+    return True
+
+
 def tick(engine: Engine, now: datetime | None = None) -> TickResult:
     now = now or datetime.now(UTC)
     out = TickResult()
@@ -145,4 +170,8 @@ def tick(engine: Engine, now: datetime | None = None) -> TickResult:
     for sid in _due(engine, "waiting", "end", now):
         if _claim(engine, sid, "waiting", "failed", "HOST_NOT_AVAILABLE", now):
             out.bump("failed")
+    for frm in ("live", "degraded"):
+        for sid in _due(engine, frm, "overdue", now):
+            if _end_overdue(engine, sid, frm, now):
+                out.bump("completed" if frm == "live" else "failed")
     return out

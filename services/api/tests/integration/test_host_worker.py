@@ -83,6 +83,7 @@ def test_real_livekit_room_guest_hears_host(api, clean_db: Engine, monkeypatch) 
     set_session(clean_db, sess["id"], status="waiting")
     tok = room_token(g, pt).json()["data"]
     assert tok["provider_mode"] == "LOCAL"
+    set_session(clean_db, sess["id"], host_state="claimed", host_worker_id="w-live")
 
     async def scenario() -> list[dict[str, Any]]:
         got: list[dict[str, Any]] = []

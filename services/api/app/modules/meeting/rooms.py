@@ -13,7 +13,13 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.modules.demos import invites, lifecycle, sessions
 from app.modules.demos.invites import iso
-from app.modules.demos.models import DemoAsset, DemoConfig, DemoParticipant, DemoSession
+from app.modules.demos.models import (
+    DemoAsset,
+    DemoConfig,
+    DemoInvite,
+    DemoParticipant,
+    DemoSession,
+)
 from app.modules.identity.models import User
 from app.modules.meeting import adapter as adapter_mod
 from app.modules.meeting.adapter import TOKEN_TTL_SECONDS
@@ -41,6 +47,9 @@ def participant(db: Session, raw: str | None) -> tuple[DemoParticipant, DemoSess
     if p is None or session is None or p.left_at is not None:
         raise unavailable()
     if session.status in ("completed", "cancelled", "no_show", "failed"):
+        raise unavailable()
+    invite = db.get(DemoInvite, p.invite_id) if p.invite_id else None
+    if invite is not None and invite.revoked_at is not None:
         raise unavailable()
     return p, session
 

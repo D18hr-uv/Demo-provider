@@ -35,7 +35,17 @@ export default defineConfig({
       args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
     },
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: /meeting\.spec\.ts/ },
+    // The meeting tests run several browsers with live media: run them after the rest, so they
+    // neither starve nor are starved by the other tests.
+    {
+      name: "meeting",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: /meeting\.spec\.ts/,
+      dependencies: ["chromium"],
+    },
+  ],
   webServer: [
     {
       command: `livekit-server --dev --bind 127.0.0.1 --config-body "${LIVEKIT_CONFIG}"`,

@@ -74,6 +74,11 @@ def _ready(api, clean_db: Engine, knowledge: bool = True):  # type: ignore[no-un
 
 
 def _engine(clean_db: Engine, sid: str, clock: Clock, room: FakeRoom) -> host.HostEngine:
+    # The worker claims a session before it starts a host for it.
+    with Session(clean_db) as db:
+        state = db.scalar(select(DemoSession.host_state).where(DemoSession.id == uuid.UUID(sid)))
+    if state not in ("claimed", "connected"):
+        set_session(clean_db, sid, host_state="claimed", host_worker_id="w-1")
     return host.HostEngine(clean_db, uuid.UUID(sid), room, "w-1", clock=clock, step_seconds=40)
 
 
@@ -129,7 +134,7 @@ def test_answers_from_knowledge_or_abstains(api, clean_db: Engine, sim) -> None:
     eng = _engine(clean_db, sess["id"], clock, room)
     asyncio.run(eng.start())
     room.receive("p-1", "Ana", "question", {"text": "How much does the Starter plan cost?"})
-    room.receive("p-1", "Ana", "question", {"text": "Can it fly a helicopter?"})
+    room.receive("p-2", "Ben", "question", {"text": "Can it fly a helicopter?"})
     asyncio.run(eng.tick())
     answers = [m["payload"] for m in room.sent if m["payload"].get("kind") == "answer"]
     assert len(answers) == 2
@@ -157,7 +162,7 @@ def test_takeover_pauses_everything_until_returned(api, clean_db: Engine, sim) -
     s["c"].post(f"/api/v1/demo-sessions/{sess['id']}/return-to-ai", headers=s["h"])
     asyncio.run(eng.tick())
     after = [m["payload"] for m in room.sent[before:]]
-    assert any(p.get("kind") == "answer" for p in after)
+    assert not any(p.get("kind") == "answer" for p in after)  # it was the presenter's question
     assert any(p.get("type") == "stage" for p in after)
 
 

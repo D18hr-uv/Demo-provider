@@ -76,8 +76,10 @@ def end_session(
     db: Session, tenant_id: uuid.UUID, session_id: uuid.UUID, user_id: uuid.UUID
 ) -> dict[str, Any]:
     session = sessions.get_session(db, tenant_id, session_id, lock=True)
-    if session.status in ("live", "degraded"):
+    if session.status == "live":
         lifecycle.transition(db, session, "completed", "staff", "Ended by the team")
+    elif session.status == "degraded":
+        lifecycle.transition(db, session, "failed", "staff", "HOST_FAILED")
     elif session.status in ("scheduled", "preparing", "waiting"):
         session = sessions.cancel_session(db, tenant_id, session_id, "staff", "Ended by the team")
     else:
