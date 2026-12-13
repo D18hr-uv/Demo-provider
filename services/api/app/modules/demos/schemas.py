@@ -99,3 +99,8 @@ class StepsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     steps: list[StepIn] = Field(min_length=1, max_length=30)
     revision: int | None = None
+
+
+class PreviewIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None

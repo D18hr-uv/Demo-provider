@@ -4,8 +4,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 
 from app.core.envelope import ok
-from app.modules.demos import service
-from app.modules.demos.schemas import DemoIn, DemoPatch, StepsIn
+from app.modules.demos import preview, service
+from app.modules.demos.schemas import DemoIn, DemoPatch, PreviewIn, StepsIn
 from app.modules.identity.dependencies import DbDep
 from app.modules.tenants.dependencies import TenantContext, require_permission
 
@@ -83,3 +83,18 @@ def asset_content(
 def delete_asset(demo_id: uuid.UUID, asset_id: uuid.UUID, ctx: Manager, db: DbDep) -> Response:
     service.delete_asset(db, ctx.tenant_id, demo_id, asset_id)
     return Response(status_code=204)
+
+
+@router.post("/demos/{demo_id}/preview")
+def preview_demo(demo_id: uuid.UUID, body: PreviewIn, ctx: Reader, db: DbDep) -> dict[str, Any]:
+    return ok(preview.preview(db, ctx.tenant_id, demo_id, body.question))
+
+
+@router.post("/demos/{demo_id}/publish")
+def publish_demo(demo_id: uuid.UUID, ctx: Manager, db: DbDep) -> dict[str, Any]:
+    return ok(service.demo_out(db, preview.publish(db, ctx.tenant_id, demo_id, ctx.user_id)))
+
+
+@router.get("/demos/{demo_id}/versions")
+def list_versions(demo_id: uuid.UUID, ctx: Reader, db: DbDep) -> dict[str, Any]:
+    return ok(preview.versions(db, ctx.tenant_id, demo_id))
