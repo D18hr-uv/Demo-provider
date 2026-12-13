@@ -24,6 +24,7 @@ from app.modules.scheduling.public_routes import router as public_booking_router
 from app.modules.scheduling.routes import router as scheduling_router
 from app.modules.tenants.routes import router as tenants_router
 from app.modules.tools.routes import router as tools_router
+from app.modules.usage.routes import router as usage_router
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(identity_router)
@@ -48,3 +49,4 @@ api_router.include_router(public_booking_router)
 api_router.include_router(public_demo_router)
 api_router.include_router(meeting_router)
 api_router.include_router(public_meeting_router)
+api_router.include_router(usage_router)

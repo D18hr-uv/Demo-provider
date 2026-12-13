@@ -41,8 +41,10 @@ from app.modules.qualification.models import IcpProfile, LeadScore, ScoreOverrid
 from app.modules.research.models import ResearchItem, ResearchRun
 from app.modules.scheduling.models import AvailabilitySchedule, Booking
 from app.modules.tenants.models import Membership, Tenant, Workspace
+from app.modules.usage.models import UsageEvent
 
 __all__ = [
+    "UsageEvent",
     "AvailabilitySchedule",
     "Booking",
     "BookingLink",

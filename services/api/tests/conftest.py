@@ -19,6 +19,7 @@ TEST_DB_URL = os.environ.get(
 
 # Every application table except system_metadata, children first.
 APP_TABLES = [
+    "usage_events",
     "demo_notifications",
     "demo_events",
     "demo_participants",
