@@ -108,5 +108,12 @@
     },
     "exclusions": [],
     "qualify_threshold": 55
+  },
+  "demo": {
+    "name": "BrightPath — course preview",
+    "demo_type": "education",
+    "objective": "Show the course structure, a sample lesson and how mentoring works.",
+    "audience": "Prospective learners",
+    "description": "Walk through the curriculum, a sample lesson and the mentoring model, then ask anything."
   }
 }

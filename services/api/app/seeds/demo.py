@@ -396,6 +396,73 @@ def seed_chat_widgets(engine: Engine) -> int:
     return created
 
 
+def seed_demos(engine: Engine) -> int:
+    """P8: per demo tenant, save weekday demo hours in the business timezone and publish one demo
+    (hosted by the tenant's first active agent, using its approved knowledge) with a booking
+    link. Idempotent: a tenant that already has a demo is skipped. Returns demos created."""
+    from app.modules.demos import preview as demo_preview
+    from app.modules.demos import service as demo_service
+    from app.modules.demos import sessions as demo_sessions
+    from app.modules.demos.models import DemoConfig
+    from app.modules.demos.schemas import DemoIn
+    from app.modules.knowledge.models import KnowledgeSource
+    from app.modules.scheduling import availability
+    from app.modules.scheduling.models import DEFAULT_WEEK
+
+    created = 0
+    with Session(engine) as db, db.begin():
+        user = _seed_user(db)
+        for path in sorted(SEED_DIR.glob("*.json")):
+            spec = json.loads(path.read_text())
+            tenant_id = _seed_tenant_id(db, user.id, spec["tenant"]["name"])
+            if tenant_id is None or "demo" not in spec:
+                continue
+            if db.scalar(select(DemoConfig.id).where(DemoConfig.tenant_id == tenant_id).limit(1)):
+                continue
+            business = db.scalar(
+                select(BusinessProfile).where(BusinessProfile.tenant_id == tenant_id).limit(1)
+            )
+            host = db.scalar(
+                select(Agent)
+                .where(Agent.tenant_id == tenant_id, Agent.status == "active")
+                .order_by(Agent.created_at)
+                .limit(1)
+            )
+            if business is None or host is None:
+                continue
+            if availability.get_schedule(db, tenant_id) is None:
+                availability.save_schedule(
+                    db, tenant_id, business.timezone, DEFAULT_WEEK, [], 10, 240, 30, 1
+                )
+            sources = db.scalars(
+                select(KnowledgeSource.id).where(
+                    KnowledgeSource.tenant_id == tenant_id,
+                    KnowledgeSource.status == "active",
+                    KnowledgeSource.approved_version.is_not(None),
+                )
+            ).all()
+            d = spec["demo"]
+            demo = demo_service.create_demo(
+                db,
+                tenant_id,
+                DemoIn(
+                    business_id=business.id,
+                    name=d["name"],
+                    demo_type=d["demo_type"],
+                    duration_minutes=30,
+                    objective=d["objective"],
+                    audience=d["audience"],
+                    description=d["description"],
+                    host_agent_id=host.id,
+                    knowledge_source_ids=list(sources),
+                ),
+            )
+            demo_preview.publish(db, tenant_id, demo.id, user.id)
+            demo_sessions.create_booking_link(db, tenant_id, demo.id)
+            created += 1
+    return created
+
+
 def main() -> None:
     from app.core.config import get_settings
     from app.db.session import get_engine
@@ -411,10 +478,11 @@ def main() -> None:
     scores = seed_qualification(engine)
     runs = seed_runs(engine)
     widgets = seed_chat_widgets(engine)
+    demos = seed_demos(engine)
     engine.dispose()
     print(
         f"seed: created={result.created} existing={result.existing} documents={docs} "
-        f"leads={leads} scores={scores} runs={runs} widgets={widgets} "
+        f"leads={leads} scores={scores} runs={runs} widgets={widgets} demos={demos} "
         f"(login {SEED_EMAIL})"
     )
 

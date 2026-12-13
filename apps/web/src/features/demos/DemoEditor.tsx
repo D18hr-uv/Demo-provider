@@ -283,7 +283,7 @@ export function DemoEditor() {
             <option value="">Choose an agent</option>
             {agentList.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name} {a.status !== "active" ? `(${a.status})` : ""}
+                {a.status === "active" ? a.name : `${a.name} (${a.status})`}
               </option>
             ))}
           </select>

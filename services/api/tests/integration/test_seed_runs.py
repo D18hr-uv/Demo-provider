@@ -81,3 +81,20 @@ def test_seed_chat_widgets_once(clean_db: Engine) -> None:
     assert seed_chat_widgets(clean_db) == 2
     assert seed_chat_widgets(clean_db) == 0
     assert _q(clean_db, "SELECT count(*) FROM chat_widgets WHERE enabled") == [(2,)]
+
+
+def test_seed_demos_once(clean_db: Engine) -> None:
+    from app.seeds.demo import seed_demos
+
+    with Session(clean_db) as db, db.begin():
+        seed_demo(db)
+    assert seed_demos(clean_db) == 2
+    assert seed_demos(clean_db) == 0
+    rows = _q(
+        clean_db,
+        "SELECT d.status, d.current_version, count(l.id) FROM demo_configs d "
+        "JOIN booking_links l ON l.demo_config_id = d.id AND l.revoked_at IS NULL "
+        "GROUP BY d.id ORDER BY 1",
+    )
+    assert rows == [("published", 1, 1), ("published", 1, 1)]
+    assert _q(clean_db, "SELECT count(*) FROM availability_schedules") == [(2,)]

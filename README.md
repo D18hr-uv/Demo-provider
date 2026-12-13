@@ -18,7 +18,8 @@ Build design: `docs/superpowers/specs/2026-12-11-stage-a-prototype-design.md`.
 | P5 | Research & qualification: research evidence (CRM record + SIMULATED prepared evidence), versioned ICP with hard exclusions, deterministic explainable score, human override, evaluation set (`make eval`) | done |
 | P6 | Agents & governance: durable Postgres task queue (leases, retries), deterministic agent runs with a step timeline, every tool call policy-checked, approvals bound to the exact payload (hash + 24 h expiry, edit and resubmit), pause/resume/cancel, tenant emergency stop, crash-safe worker (`make worker`). Email/meeting tools are SIMULATED | done |
 | P7 | Local communications: conversations inbox, email composer with preview, policy-checked sends delivered to the **Mailpit** test inbox (LOCAL; queued → sent → delivered), signed inbound replies (deduplicated, never matched across tenants) that update the thread and CRM timeline, opt-out/suppression that cancels queued sends and blocks future ones, website chat widget (AI disclosure, privacy notice, cited answers or abstain, handoff to a person, abuse limits, 30-day retention), WhatsApp/SMS/LinkedIn/voice as labelled SIMULATED adapters. Agent `email.send` is now LOCAL | done |
-| P8–P11 | Scheduling & Demo Studio → … → investor readiness | planned |
+| P8 | Demo Studio and scheduling: reusable demos (host agent, approved knowledge, flow, files, allowed websites, access and recording rules) with autosaved drafts, preview, and immutable published versions; weekly availability in the business timezone (DST-safe, stored in UTC); public booking pages with double-booking protection, idempotent bookings, confirmation/reschedule/cancel/reminder emails in Mailpit; group sessions with limited, revocable, hashed join links; public join page with AI disclosure, recording and privacy notice, and a lobby. Session lifecycle runs in the worker (lobby opens, no-show, host unavailable). The live room is PLANNED until P9 | done |
+| P9–P11 | Meeting transport → … → investor readiness | planned |
 
 ## Capability modes
 
@@ -48,6 +49,11 @@ to read it. Nothing reaches a real inbox. On a conversation, "Simulate a prospec
 through the same signed webhook (`POST /api/v1/webhooks/local-email`) a real provider would call; reply
 "STOP" to see an opt-out block every further send. Each demo business has its website chat turned on:
 open the business page and use "Open the chat widget".
+
+**Demos (P8):** open **Demo Studio**. Each demo workspace has a published demo and a booking link: open the
+link in a private window, book a time, and read the confirmation in Mailpit. Its join link shows the AI
+notice and puts the guest in a lobby; the live AI-hosted room comes in P9. Change bookable hours under
+Demo Studio → Availability.
 
 Sign-in is **prototype-only** (local email + password). Production identity (OIDC/MFA) is a Stage B item.
 

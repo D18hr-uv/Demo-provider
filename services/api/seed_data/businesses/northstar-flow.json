@@ -144,5 +144,12 @@
       }
     ],
     "qualify_threshold": 60
+  },
+  "demo": {
+    "name": "Northstar Flow — 30-minute product tour",
+    "demo_type": "software",
+    "objective": "Show how operations teams automate approvals and see where work is stuck.",
+    "audience": "Operations leaders",
+    "description": "A guided tour of workflow automation, approvals and reporting, with time for your questions."
   }
 }
