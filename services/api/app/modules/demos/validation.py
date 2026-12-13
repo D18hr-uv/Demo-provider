@@ -7,9 +7,11 @@ from urllib.parse import urlparse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.modules.agents.models import Agent
 from app.modules.demos.models import DemoAsset, DemoConfig, DemoStep
 from app.modules.knowledge.models import KnowledgeSource
+from app.modules.meeting.browser_policy import origin
 
 
 @dataclass(frozen=True)
@@ -76,6 +78,7 @@ def problems(db: Session, config: DemoConfig, steps: list[DemoStep]) -> list[Pro
         out.append(Problem("NO_CLOSING", "steps", "The flow needs a Closing step."))
     assets = set(db.scalars(select(DemoAsset.id).where(DemoAsset.demo_config_id == config.id)))
     domains = list((config.tools_json or {}).get("allowed_domains", []))
+    out.extend(_action_problems(config, steps, domains))
     for step in steps:
         cfg = step.config_json or {}
         asset_id = cfg.get("asset_id")
@@ -96,6 +99,50 @@ def problems(db: Session, config: DemoConfig, steps: list[DemoStep]) -> list[Pro
                     f"Step {step.sequence} opens a site that is not on the allowed list.",
                 )
             )
+    return out
+
+
+def _action_problems(
+    config: DemoConfig, steps: list[DemoStep], domains: list[str]
+) -> list[Problem]:
+    """P10-03: actions open only allowed sites; a read-only demo types only into the sandbox."""
+    sandbox = {origin(o) for o in get_settings().demo_sandbox_origins}
+    read_only = bool((config.tools_json or {}).get("read_only", True))
+    out: list[Problem] = []
+    page: str | None = None  # the browser keeps its page from one step to the next
+    for step in steps:
+        actions = (step.config_json or {}).get("actions") or []
+        where = f"steps.{step.sequence}"
+        if len(actions) > 10:
+            out.append(
+                Problem(
+                    "TOO_MANY_ACTIONS", where, f"Step {step.sequence} has more than 10 actions."
+                )
+            )
+        for a in actions:
+            if a.get("type") == "open":
+                url = str(a.get("url", ""))
+                page = url
+                if origin(url) not in sandbox and not _host_allowed(url, domains):
+                    out.append(
+                        Problem(
+                            "ACTION_URL_NOT_ALLOWED",
+                            where,
+                            f"Step {step.sequence} opens a site that is not on the allowed list.",
+                        )
+                    )
+            elif (
+                a.get("type") == "fill"
+                and read_only
+                and (page is None or origin(page) not in sandbox)
+            ):
+                out.append(
+                    Problem(
+                        "FILL_NOT_READ_ONLY",
+                        where,
+                        f"Step {step.sequence} types into a real site, but this demo is read-only.",
+                    )
+                )
     return out
 
 

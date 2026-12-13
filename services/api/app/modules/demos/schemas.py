@@ -80,12 +80,54 @@ class DemoPatch(BaseModel):
     fallback: Fallback | None = None
 
 
+Selector = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+ActionLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+Url = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class OpenAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["open"]
+    url: Url
+    label: ActionLabel
+
+
+class ClickAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["click"]
+    target: Selector
+    label: ActionLabel
+
+
+class FillAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["fill"]
+    target: Selector
+    value: Annotated[str, StringConstraints(max_length=200)]
+    label: ActionLabel
+
+
+class InspectAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["inspect"]
+    target: Selector
+    label: ActionLabel
+
+
+# P10-03: the only things the AI host may do in the demo browser.
+Action = Annotated[
+    OpenAction | ClickAction | FillAction | InspectAction, Field(discriminator="type")
+]
+MAX_ACTIONS = 10
+
+
 class StepConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: Text2000 | None = None
     prompt: Text2000 | None = None
     asset_id: uuid.UUID | None = None
     url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] | None = None
+    actions: list[Action] = Field(default_factory=list, max_length=30)
 
 
 class StepIn(BaseModel):

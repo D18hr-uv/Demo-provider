@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     livekit_api_secret: str = "secret"
     host_step_seconds: int = 40
     voice_enabled: bool = False
+    # P10: origins the demo browser may open besides tenant-allowed public domains (synthetic data)
+    demo_sandbox_origins: list[str] = ["http://127.0.0.1:8300"]
+    browser_action_timeout_ms: int = 10000
 
     @field_validator("database_url")
     @classmethod
