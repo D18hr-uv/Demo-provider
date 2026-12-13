@@ -340,3 +340,22 @@ class DemoNotification(IdMixin, Base):
     skip_reason: Mapped[str | None] = mapped_column(Text)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created()
+
+
+class DemoShot(IdMixin, Base):
+    """P10-04 a screenshot the AI host took after a browser action. Served only to the session's
+    participants and staff; never public."""
+
+    __tablename__ = "demo_shots"
+    __table_args__ = (
+        _session_fk("demo_shots"),
+        Index("ix_demo_shots_session", "session_id", "created_at"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = _tenant()
+    session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    object_key: Mapped[str] = mapped_column(Text, nullable=False)
+    caption: Mapped[str] = mapped_column(Text, nullable=False)
+    page_url: Mapped[str] = mapped_column(Text, nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = _created()

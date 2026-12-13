@@ -21,6 +21,7 @@ from app.modules.demos.models import (
     DemoNotification,
     DemoParticipant,
     DemoSession,
+    DemoShot,
     DemoStep,
     DemoVersion,
 )
@@ -44,6 +45,7 @@ from app.modules.tenants.models import Membership, Tenant, Workspace
 from app.modules.usage.models import UsageEvent
 
 __all__ = [
+    "DemoShot",
     "UsageEvent",
     "AvailabilitySchedule",
     "Booking",
