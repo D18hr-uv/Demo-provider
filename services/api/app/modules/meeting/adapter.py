@@ -5,6 +5,7 @@ by changing only the URL, key and secret. SimulatedAdapter is for tests and says
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import lru_cache
@@ -104,7 +105,13 @@ class LiveKitAdapter:
             await lk.aclose()
 
     def _run(self, coro_fn: Callable[[api.LiveKitAPI], Awaitable[object]]) -> object:
-        return asyncio.run(self._call(coro_fn))
+        """Sync call. Inside a running event loop (the host worker) it runs on a helper thread."""
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return asyncio.run(self._call(coro_fn))
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(asyncio.run, self._call(coro_fn)).result(timeout=15)
 
     def ensure_room(self, name: str, max_participants: int) -> None:
         self._run(
@@ -160,6 +167,8 @@ class SimulatedAdapter:
         )
 
     def ensure_room(self, name: str, max_participants: int) -> None:
+        if not self.up:
+            raise ConnectionError("simulated meeting server is down")
         self.rooms.append(name)
 
     def close_room(self, name: str) -> None:
