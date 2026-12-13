@@ -18,6 +18,7 @@ setup: ## Install deps, start local services, create DBs, migrate (idempotent)
 	@command -v node >/dev/null || (echo 'Node.js is required (see .nvmrc)' && exit 1)
 	$(BREW) list $(PG) pgvector >/dev/null 2>&1 || $(BREW) install $(PG) pgvector
 	@command -v mailpit >/dev/null || $(BREW) list mailpit >/dev/null 2>&1 || $(BREW) install mailpit
+	@command -v livekit-server >/dev/null || $(BREW) install livekit
 	$(MAKE) services
 	scripts/db-setup.sh
 	@test -f .env || (cp .env.example .env && echo "created .env from .env.example")

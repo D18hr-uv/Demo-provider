@@ -19,7 +19,8 @@ Build design: `docs/superpowers/specs/2026-12-11-stage-a-prototype-design.md`.
 | P6 | Agents & governance: durable Postgres task queue (leases, retries), deterministic agent runs with a step timeline, every tool call policy-checked, approvals bound to the exact payload (hash + 24 h expiry, edit and resubmit), pause/resume/cancel, tenant emergency stop, crash-safe worker (`make worker`). Email/meeting tools are SIMULATED | done |
 | P7 | Local communications: conversations inbox, email composer with preview, policy-checked sends delivered to the **Mailpit** test inbox (LOCAL; queued → sent → delivered), signed inbound replies (deduplicated, never matched across tenants) that update the thread and CRM timeline, opt-out/suppression that cancels queued sends and blocks future ones, website chat widget (AI disclosure, privacy notice, cited answers or abstain, handoff to a person, abuse limits, 30-day retention), WhatsApp/SMS/LinkedIn/voice as labelled SIMULATED adapters. Agent `email.send` is now LOCAL | done |
 | P8 | Demo Studio and scheduling: reusable demos (host agent, approved knowledge, flow, files, allowed websites, access and recording rules) with autosaved drafts, preview, and immutable published versions; weekly availability in the business timezone (DST-safe, stored in UTC); public booking pages with double-booking protection, idempotent bookings, confirmation/reschedule/cancel/reminder emails in Mailpit; group sessions with limited, revocable, hashed join links; public join page with AI disclosure, recording and privacy notice, and a lobby. Session lifecycle runs in the worker (lobby opens, no-show, host unavailable). The live room is PLANNED until P9 | done |
-| P9–P11 | Meeting transport → … → investor readiness | planned |
+| P9 | Meeting room and AI host: a real WebRTC room on this computer (LiveKit, `LOCAL_REAL`) with camera/microphone check, participant tiles and chat; an AI host worker joins as a data-only participant, posts the AI notice, steps through the published flow and answers guest questions from approved knowledge with sources (text only — voice is `DISABLED` by a budget flag). Staff watch as observers or join as co-host, take over (the AI stops at once), hand back, or end the demo. If the host cannot join, guests get the static presentation | done |
+| P10–P11 | Browser demo and report → investor readiness | planned |
 
 ## Capability modes
 
@@ -39,6 +40,8 @@ make dev-api    # terminal 1 → http://localhost:8000  (docs: /docs)
 make dev-web    # terminal 2 → http://localhost:3000  (WEB_PORT=3001 make dev-web if 3000 is taken)
 make seed       # demo data: sign in as founder@example.test / local-demo-password (LOCAL ONLY)
 make worker     # optional terminal 3: background worker (agent runs, outbound email, knowledge jobs, chat retention); recovers work after a crash
+make dev-livekit  # terminal 4: the meeting room server on ws://127.0.0.1:7880 (dev keys, this computer only)
+make dev-host     # terminal 5: the AI host worker that joins demo rooms
 ```
 
 The API also processes queued work right after each request, so the demo works without `make worker`;
@@ -52,8 +55,17 @@ open the business page and use "Open the chat widget".
 
 **Demos (P8):** open **Demo Studio**. Each demo workspace has a published demo and a booking link: open the
 link in a private window, book a time, and read the confirmation in Mailpit. Its join link shows the AI
-notice and puts the guest in a lobby; the live AI-hosted room comes in P9. Change bookable hours under
-Demo Studio → Availability.
+notice and puts the guest in a lobby. Change bookable hours under Demo Studio → Availability.
+
+**Meeting room (P9):** with `make dev-livekit` and `make dev-host` running, schedule a session that starts
+in a few minutes (Demo Studio → a demo → Share → "Schedule a group session"), open its join link in two private windows and enter
+the room once the lobby opens. The AI host joins, shows the AI notice and steps, and answers questions
+typed in the chat. From the session page, "Watch as observer" or "Join as co-host" (take over / hand
+back / end). Without LiveKit running, guests see the static presentation instead. LiveKit listens on
+127.0.0.1 only; to test from another device on your network run `LIVEKIT_BIND=0.0.0.0 make dev-livekit`
+and set `LIVEKIT_URL=ws://<this-mac-ip>:7880` in `.env` (dev keys — never on an untrusted network).
+Moving to LiveKit Cloud is a settings change: `LIVEKIT_URL`, `LIVEKIT_API_URL`, `LIVEKIT_API_KEY`,
+`LIVEKIT_API_SECRET`.
 
 Sign-in is **prototype-only** (local email + password). Production identity (OIDC/MFA) is a Stage B item.
 
@@ -63,6 +75,7 @@ Sign-in is **prototype-only** (local email + password). Production identity (OID
 | API | http://localhost:8000 · `/health` · `/ready` · `/docs` |
 | PostgreSQL | localhost:5432 (local only) |
 | Mailpit UI | http://localhost:8025 |
+| LiveKit (meeting room) | ws://127.0.0.1:7880 (local only) |
 
 ## Commands
 
