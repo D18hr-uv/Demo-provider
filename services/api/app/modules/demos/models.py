@@ -7,11 +7,13 @@ from typing import Any
 
 from sqlalchemy import (
     ARRAY,
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Identity,
     Index,
     Integer,
     Text,
@@ -292,6 +294,7 @@ class DemoEvent(IdMixin, Base):
     tenant_id: Mapped[uuid.UUID] = _tenant()
     session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     event_type: Mapped[str] = mapped_column(Text, nullable=False)
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(), nullable=False, unique=True)
     occurred_at: Mapped[datetime] = _created()
     actor_ref: Mapped[str] = mapped_column(Text, nullable=False, server_default="system")
     data_redacted: Mapped[dict[str, Any]] = mapped_column(

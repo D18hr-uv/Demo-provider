@@ -1,4 +1,5 @@
-"""Worker (P6-08, P7): claim leased tasks — advance agent runs, dispatch outbound messages —
+"""Worker (P6-08, P7, P8): claim leased tasks — advance agent runs, dispatch outbound messages,
+move demo sessions through their lifecycle and send booking emails —
 retry with backoff, recover crashes.
 
 Run: ``make worker`` (loops; also processes queued knowledge jobs). The API additionally kicks
@@ -18,6 +19,8 @@ from sqlalchemy.orm import Session
 
 from app.modules.conversations import dispatcher
 from app.modules.conversations.suppression import SEND_TASK
+from app.modules.demos import emails as demo_emails
+from app.modules.demos import scheduler as demo_scheduler
 from app.modules.orchestration import runner, tasks
 from app.modules.orchestration.models import TERMINAL, AgentRun, ApprovalRequest
 from app.modules.orchestration.service import RUN_TASK, add_step
@@ -68,18 +71,23 @@ def run_pending(engine: Engine, now: datetime | None = None, limit: int = 10) ->
     """One worker pass. Returns how many tasks were processed."""
     now = now or tasks.utcnow()
     expire_approvals(engine, now)
+    demo_scheduler.tick(engine, now)
     result = tasks.claim(engine, now, limit)
     for gone in result.gave_up:
         if gone.kind == RUN_TASK:
             _fail_run(engine, gone.ref_id, "WORKER_GAVE_UP", now)
         if gone.kind == SEND_TASK:
             dispatcher.fail_message(engine, gone.ref_id, "SEND_FAILED")
+        if gone.kind == demo_emails.EMAIL_TASK:
+            demo_emails.fail(engine, gone.ref_id)
     for task in result.claimed:
         try:
             if task.kind == RUN_TASK:
                 runner.advance(engine, task.ref_id)
             if task.kind == SEND_TASK:
                 dispatcher.dispatch(engine, task.ref_id)
+            if task.kind == demo_emails.EMAIL_TASK:
+                demo_emails.dispatch(engine, task.ref_id)
             tasks.complete(engine, task.id, now)
         except Exception as exc:  # noqa: BLE001 — any failure is retried, then recorded
             log.warning("task %s failed: %s", task.id, exc)
@@ -88,6 +96,8 @@ def run_pending(engine: Engine, now: datetime | None = None, limit: int = 10) ->
                     _fail_run(engine, task.ref_id, "WORKER_FAILED", now)
                 if task.kind == SEND_TASK:
                     dispatcher.fail_message(engine, task.ref_id, "SEND_FAILED")
+                if task.kind == demo_emails.EMAIL_TASK:
+                    demo_emails.fail(engine, task.ref_id)
     return len(result.claimed)
 
 
@@ -108,7 +118,10 @@ def main() -> None:  # pragma: no cover - process loop
 
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
-    print("worker: agent runs, outbound messages, knowledge jobs, chat retention (Ctrl+C stops)")
+    print(
+        "worker: agent runs, outbound messages, demo sessions and emails, knowledge jobs, chat "
+        "retention (Ctrl+C stops)"
+    )
     while not stopping["now"]:
         knowledge_worker.run_pending(engine, store)
         chat.purge_chat(engine)

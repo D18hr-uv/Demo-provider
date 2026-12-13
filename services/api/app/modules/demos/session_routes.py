@@ -1,12 +1,13 @@
 import uuid
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app.core.envelope import ok
 from app.modules.demos import invites, sessions
 from app.modules.identity.dependencies import DbDep
+from app.modules.orchestration import routes as orchestration_routes
 from app.modules.scheduling.schemas import valid_timezone
 from app.modules.tenants.dependencies import TenantContext, require_permission
 
@@ -94,9 +95,15 @@ def get_session(session_id: uuid.UUID, ctx: Reader, db: DbDep) -> dict[str, Any]
 
 @router.post("/demo-sessions/{session_id}/cancel")
 def cancel_session(
-    session_id: uuid.UUID, body: CancelIn, ctx: Scheduler, db: DbDep
+    session_id: uuid.UUID,
+    body: CancelIn,
+    ctx: Scheduler,
+    db: DbDep,
+    request: Request,
+    background: BackgroundTasks,
 ) -> dict[str, Any]:
     session = sessions.cancel_session(db, ctx.tenant_id, session_id, "staff", body.reason)
+    orchestration_routes.kick_worker(request, background)
     return ok(sessions.session_out(db, session, detail=True))
 
 

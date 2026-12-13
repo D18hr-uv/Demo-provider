@@ -2,7 +2,7 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Header, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Header, Query, Request, Response
 from pydantic import (
     AwareDatetime,
     BaseModel,
@@ -16,6 +16,7 @@ from app.core import ratelimit
 from app.core.envelope import ok
 from app.core.errors import AppError
 from app.modules.identity.dependencies import DbDep
+from app.modules.orchestration import routes as orchestration_routes
 from app.modules.scheduling import booking
 from app.modules.scheduling.schemas import valid_timezone
 
@@ -48,7 +49,13 @@ def booking_page(
 
 @router.post("/public/book/{key}")
 def book(
-    key: str, body: BookIn, db: DbDep, response: Response, idem: IdemKey = None
+    key: str,
+    body: BookIn,
+    db: DbDep,
+    request: Request,
+    background: BackgroundTasks,
+    response: Response,
+    idem: IdemKey = None,
 ) -> dict[str, Any]:
     if not idem:
         raise AppError(
@@ -59,16 +66,23 @@ def book(
         db, key, idem, body.start_at, body.name, str(body.email), body.timezone
     )
     response.status_code = 201 if created else 200
+    orchestration_routes.kick_worker(request, background)
     return ok(out)
 
 
 @router.post("/public/demo-invites/{token}/reschedule")
-def reschedule(token: str, body: RescheduleIn, db: DbDep) -> dict[str, Any]:
+def reschedule(
+    token: str, body: RescheduleIn, db: DbDep, request: Request, background: BackgroundTasks
+) -> dict[str, Any]:
     ratelimit.hit(f"invite:{token[:12]}", 30, 60)
-    return ok(booking.reschedule(db, token, body.start_at))
+    out = booking.reschedule(db, token, body.start_at)
+    orchestration_routes.kick_worker(request, background)
+    return ok(out)
 
 
 @router.post("/public/demo-invites/{token}/cancel")
-def cancel(token: str, db: DbDep) -> dict[str, Any]:
+def cancel(token: str, db: DbDep, request: Request, background: BackgroundTasks) -> dict[str, Any]:
     ratelimit.hit(f"invite:{token[:12]}", 30, 60)
-    return ok(booking.cancel(db, token))
+    out = booking.cancel(db, token)
+    orchestration_routes.kick_worker(request, background)
+    return ok(out)

@@ -276,8 +276,6 @@ def events(db: Session, tenant_id: uuid.UUID, session_id: uuid.UUID) -> list[dic
             "data": e.data_redacted,
         }
         for e in db.scalars(
-            select(DemoEvent)
-            .where(DemoEvent.session_id == session.id)
-            .order_by(DemoEvent.occurred_at, DemoEvent.id)
+            select(DemoEvent).where(DemoEvent.session_id == session.id).order_by(DemoEvent.seq)
         )
     ]
