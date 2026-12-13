@@ -127,6 +127,9 @@ export type DemoSession = {
   late_join_minutes: number;
   provider_mode: string;
   room_note: string | null;
+  controller: "ai" | "human";
+  host_state: "none" | "claimed" | "connected" | "fallback" | "ended";
+  current_step: number;
   end_reason: string | null;
   booking: {
     attendee_name: string;

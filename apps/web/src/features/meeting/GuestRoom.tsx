@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import ui from "@/components/ui/ui.module.css";
-import { apiRequest } from "@/lib/api/client";
+import { API_BASE_URL, apiRequest } from "@/lib/api/client";
 import { DeviceCheck, type DeviceChoice } from "./DeviceCheck";
 import { Room } from "./Room";
 import { StaticPresentation } from "./StaticPresentation";
@@ -32,7 +32,7 @@ export function GuestRoom({
 
   const fetchAsset = useCallback(
     async (id: string) => {
-      const r = await fetch(`/api/v1/public/demo-room/assets/${id}`, {
+      const r = await fetch(`${API_BASE_URL}/api/v1/public/demo-room/assets/${id}`, {
         headers: { "X-Participant-Token": participantToken },
       });
       return r.ok ? URL.createObjectURL(await r.blob()) : null;

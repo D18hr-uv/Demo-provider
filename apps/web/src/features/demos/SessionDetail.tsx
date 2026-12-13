@@ -116,6 +116,24 @@ export function SessionDetail() {
           <span className={`${ui.badge} ${ui.badgeWarn}`}>Room: {s.provider_mode}</span>
         </p>
         {s.room_note && <p className={ui.hint}>{s.room_note}</p>}
+        {["waiting", "live", "degraded"].includes(s.status) && (
+          <div className={ui.row}>
+            <Link className={ui.button} href={`/demo-sessions/${s.id}/room?role=observer`}>
+              Watch as observer
+            </Link>
+            {can && (
+              <Link className={ui.button} href={`/demo-sessions/${s.id}/room?role=cohost`}>
+                Join as co-host
+              </Link>
+            )}
+            <span className={ui.hint}>
+              {s.controller === "human" ? "A person is presenting." : "The AI host is presenting."}
+              {s.host_state === "fallback"
+                ? " The AI host could not join; guests see the presentation."
+                : ""}
+            </span>
+          </div>
+        )}
         {endReasonText(s.end_reason) && <p className={ui.hint}>{endReasonText(s.end_reason)}</p>}
         {s.booking && (
           <p>
