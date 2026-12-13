@@ -206,7 +206,7 @@ export function SessionDetail() {
             <select className={ui.input} name="role" aria-label="Role" defaultValue="observer">
               <option value="attendee">Guest</option>
               <option value="observer">Observer (watch only)</option>
-              <option value="cohost">Co-host (can take over in P9)</option>
+              <option value="cohost">Co-host (can take over from the AI)</option>
             </select>
             <input
               className={ui.input}

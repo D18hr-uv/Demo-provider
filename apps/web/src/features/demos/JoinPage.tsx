@@ -3,6 +3,7 @@
 import { useParams } from "next/navigation";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import ui from "@/components/ui/ui.module.css";
+import { GuestRoom } from "@/features/meeting/GuestRoom";
 import { apiRequest } from "@/lib/api/client";
 import { utcText } from "./format";
 import type { InviteDetails, Lobby } from "./types";
@@ -113,7 +114,7 @@ export function JoinPage() {
     );
   if (lobby && !lobby.you.left)
     return (
-      <main className={`${ui.page} ${ui.narrow} ${ui.stack}`} data-testid="lobby">
+      <main className={`${ui.page} ${ui.stack}`} data-testid="lobby">
         <h1 className={ui.h1}>Lobby</h1>
         <p>Hello {lobby.you.display_name}.</p>
         <p role="status" data-testid="lobby-status">
@@ -126,6 +127,14 @@ export function JoinPage() {
           <p className={`${ui.badge} ${ui.badgeWarn}`}>
             Room: {lobby.room_mode} — {lobby.room_note}
           </p>
+        )}
+        {pt && (
+          <GuestRoom
+            participantToken={pt}
+            status={lobby.status}
+            role={lobby.you.role}
+            onLeave={leave}
+          />
         )}
         <button type="button" className={`${ui.button} ${ui.secondary}`} onClick={leave}>
           Leave

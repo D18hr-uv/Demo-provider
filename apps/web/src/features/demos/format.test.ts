@@ -34,7 +34,9 @@ describe("demo format helpers", () => {
     expect(sessionStatusText("waiting")).toBe("Lobby open");
     expect(sessionStatusText("no_show")).toBe("No-show");
     expect(inviteStateText("used_up")).toBe("All uses taken");
-    expect(endReasonText("HOST_NOT_AVAILABLE")).toContain("P9");
+    expect(endReasonText("HOST_NOT_AVAILABLE")).toBe(
+      "The AI host could not join, so the demo did not run.",
+    );
   });
 
   it("formats UTC equivalents", () => {

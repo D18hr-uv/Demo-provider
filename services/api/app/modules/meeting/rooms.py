@@ -129,3 +129,31 @@ def asset_for_guest(db: Session, raw: str | None, asset_id: uuid.UUID) -> DemoAs
     if asset is None:
         raise AppError("NOT_FOUND", "That file is not part of this demo.", 404)
     return asset
+
+
+def guest_state(db: Session, raw: str | None) -> dict[str, Any]:
+    """What a guest's room page polls: no names, no tenant data."""
+    _, session = participant(db, raw)
+    return {
+        "status": session.status,
+        "controller": session.controller,
+        "host_state": session.host_state,
+        "current_step": session.current_step,
+        "end_at": iso(session.end_at),
+    }
+
+
+def presentation(db: Session, raw: str | None) -> dict[str, Any]:
+    """The published steps, for the static fallback when the room or AI host cannot run."""
+    _, session = participant(db, raw)
+    demo = db.get(DemoConfig, session.demo_config_id)
+    assert demo is not None
+    snap = sessions.published(db, demo, session.demo_version)
+    return {
+        "demo_name": snap["name"],
+        "disclosure": snap["disclosure"],
+        "steps": [
+            {"kind": st["kind"], "title": st["title"], "config": st.get("config") or {}}
+            for st in snap.get("steps", [])
+        ],
+    }

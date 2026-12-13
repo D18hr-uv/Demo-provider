@@ -21,6 +21,18 @@ def room_token(db: DbDep, request: Request, pt: ParticipantToken = None) -> dict
     return ok(rooms.guest_token(db, pt))
 
 
+@router.get("/public/demo-room/state")
+def room_state(db: DbDep, request: Request, pt: ParticipantToken = None) -> dict[str, Any]:
+    client = request.client.host if request.client else "unknown"
+    ratelimit.hit(f"room-state:{client}", 120, 60)
+    return ok(rooms.guest_state(db, pt))
+
+
+@router.get("/public/demo-room/presentation")
+def room_presentation(db: DbDep, pt: ParticipantToken = None) -> dict[str, Any]:
+    return ok(rooms.presentation(db, pt))
+
+
 @router.get("/public/demo-room/assets/{asset_id}")
 def room_asset(
     asset_id: uuid.UUID, db: DbDep, request: Request, pt: ParticipantToken = None

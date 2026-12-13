@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import { controllerText, parseHostMessage, roomStatusText } from "./roomMessages";
+
+describe("parseHostMessage", () => {
+  it("accepts the host's disclosure, answers and stage steps", () => {
+    expect(
+      parseHostMessage("chat", {
+        type: "chat",
+        kind: "disclosure",
+        text: "Maya is an AI",
+        name: "Maya",
+      }),
+    ).toMatchObject({ type: "chat", kind: "disclosure", text: "Maya is an AI" });
+    const a = parseHostMessage("chat", {
+      type: "chat",
+      kind: "answer",
+      text: "49 euros",
+      question: "Price?",
+      sources: ["FAQ"],
+      abstained: false,
+      name: "Maya",
+    });
+    expect(a).toMatchObject({
+      kind: "answer",
+      sources: ["FAQ"],
+      abstained: false,
+      question: "Price?",
+    });
+    expect(
+      parseHostMessage("stage", {
+        type: "stage",
+        index: 1,
+        total: 5,
+        kind: "section",
+        title: "Tour",
+        text: "",
+      }),
+    ).toMatchObject({ type: "stage", index: 1, total: 5, title: "Tour" });
+  });
+
+  it("ignores malformed or unknown messages", () => {
+    expect(parseHostMessage("chat", { type: "chat", text: 5 })).toBeNull();
+    expect(parseHostMessage("stage", { type: "stage", index: "x" })).toBeNull();
+    expect(parseHostMessage("other", { type: "chat", text: "hi" })).toBeNull();
+    expect(parseHostMessage("chat", null)).toBeNull();
+    expect(
+      parseHostMessage("chat", { type: "chat", kind: "answer", text: "ok", sources: "FAQ" }),
+    ).toMatchObject({ sources: [] });
+  });
+});
+
+describe("room texts", () => {
+  it("says who is presenting", () => {
+    expect(controllerText("ai", "connected")).toBe("The AI host is presenting");
+    expect(controllerText("human", "connected")).toBe("A person from the team is presenting");
+    expect(controllerText("ai", "fallback")).toMatch(/presentation/);
+    expect(controllerText("ai", "none")).toBe("Waiting for the AI host to join");
+  });
+  it("describes the connection", () => {
+    expect(roomStatusText("connected")).toBe("Connected");
+    expect(roomStatusText("reconnecting")).toBe("Connection lost — reconnecting…");
+    expect(roomStatusText("disconnected")).toBe("Disconnected");
+  });
+});

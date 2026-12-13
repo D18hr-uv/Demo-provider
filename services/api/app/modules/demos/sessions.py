@@ -26,8 +26,7 @@ from app.modules.scheduling import availability
 from app.modules.scheduling.models import Booking
 
 ROOM_NOTE = (
-    "The live meeting room and AI host arrive in a later sprint (P9). "
-    "Until then guests wait in the lobby."
+    "The meeting room opens with the lobby. You will check your camera and microphone first."
 )
 
 
@@ -239,6 +238,9 @@ def session_out(db: Session, session: DemoSession, detail: bool = False) -> dict
         "lobby_minutes": session.lobby_minutes,
         "late_join_minutes": session.late_join_minutes,
         "provider_mode": session.provider_mode,
+        "controller": session.controller,
+        "host_state": session.host_state,
+        "current_step": session.current_step,
         "room_note": ROOM_NOTE if session.provider_mode == "PLANNED" else None,
         "end_reason": session.end_reason,
     }

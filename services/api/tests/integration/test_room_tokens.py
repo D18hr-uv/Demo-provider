@@ -118,3 +118,28 @@ def test_guest_can_fetch_only_this_sessions_published_assets(api, clean_db: Engi
     assert r.headers["cache-control"] == "private, no-store"
     assert guest.get(f"/api/v1/public/demo-room/assets/{later['id']}", headers=h).status_code == 404
     assert guest.get(f"/api/v1/public/demo-room/assets/{shown['id']}").status_code == 404
+
+
+def test_guest_and_staff_see_room_state(api, clean_db: Engine, sim) -> None:  # type: ignore[no-untyped-def]
+    s, sess, pt, guest = in_lobby(api)
+    set_session(clean_db, sess["id"], status="live", controller="human", current_step=2)
+    r = guest.get("/api/v1/public/demo-room/state", headers={"X-Participant-Token": pt})
+    assert r.status_code == 200, r.text
+    d = r.json()["data"]
+    assert (d["status"], d["controller"], d["current_step"]) == ("live", "human", 2)
+    assert set(d) == {"status", "controller", "host_state", "current_step", "end_at"}
+    staff = s["c"].get(f"/api/v1/demo-sessions/{sess['id']}", headers=s["h"]).json()["data"]
+    assert staff["controller"] == "human" and staff["host_state"] == "none"
+    assert guest.get("/api/v1/public/demo-room/state").status_code == 404
+
+
+def test_guest_gets_the_static_presentation_even_when_the_room_is_down(
+    api, clean_db: Engine, sim
+) -> None:  # type: ignore[no-untyped-def]
+    s, sess, pt, guest = in_lobby(api)
+    sim.up = False
+    r = guest.get("/api/v1/public/demo-room/presentation", headers={"X-Participant-Token": pt})
+    assert r.status_code == 200, r.text
+    d = r.json()["data"]
+    assert d["steps"][0]["kind"] == "welcome" and "AI assistant" in d["disclosure"]
+    assert set(d) == {"demo_name", "disclosure", "steps"}

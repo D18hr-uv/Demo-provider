@@ -61,7 +61,7 @@ export function sessionStatusText(s: SessionStatus): string {
 export function endReasonText(reason: string | null): string | null {
   if (!reason) return null;
   if (reason === "HOST_NOT_AVAILABLE")
-    return "The AI host is not built yet (P9), so the session could not start.";
+    return "The AI host could not join, so the demo did not run.";
   if (reason === "NOBODY_JOINED") return "Nobody joined before late entry closed.";
   return reason;
 }
