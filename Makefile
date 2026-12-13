@@ -7,7 +7,7 @@ WEB_DIR   := apps/web
 API_PORT  ?= 8000
 WEB_PORT  ?= 3000
 
-.PHONY: help setup services dev-api dev-web migrate worker eval test test-api test-web lint format \
+.PHONY: help setup services dev-api dev-web dev-sample migrate worker eval test test-api test-web lint format \
         reset reset-demo seed teardown check-secrets e2e dev-livekit dev-host
 
 help:
@@ -35,6 +35,9 @@ dev-api: ## Run the API on :8000 with reload
 
 dev-web: ## Run the web app on :3000
 	cd $(WEB_DIR) && npm run dev -- --port $(WEB_PORT)
+
+dev-sample: ## Sample product the AI host demonstrates (http://127.0.0.1:8300, synthetic data)
+	cd services/api && uv run python -m app.sample_product
 
 dev-livekit: ## Run the local LiveKit meeting server on :7880 (LIVEKIT_BIND=0.0.0.0 for the same Wi-Fi)
 	livekit-server --dev --bind $${LIVEKIT_BIND:-127.0.0.1}
