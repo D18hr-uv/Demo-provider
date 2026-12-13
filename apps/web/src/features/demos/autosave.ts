@@ -67,3 +67,9 @@ export function draftEditor<T extends object>() {
     },
   };
 }
+
+/** A loaded demo older than the revision we already hold (e.g. a GET that started before our
+ * own save finished) must not overwrite the page. */
+export function isNewer(current: number, incoming: number): boolean {
+  return incoming >= current;
+}

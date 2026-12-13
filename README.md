@@ -20,7 +20,8 @@ Build design: `docs/superpowers/specs/2026-12-11-stage-a-prototype-design.md`.
 | P7 | Local communications: conversations inbox, email composer with preview, policy-checked sends delivered to the **Mailpit** test inbox (LOCAL; queued → sent → delivered), signed inbound replies (deduplicated, never matched across tenants) that update the thread and CRM timeline, opt-out/suppression that cancels queued sends and blocks future ones, website chat widget (AI disclosure, privacy notice, cited answers or abstain, handoff to a person, abuse limits, 30-day retention), WhatsApp/SMS/LinkedIn/voice as labelled SIMULATED adapters. Agent `email.send` is now LOCAL | done |
 | P8 | Demo Studio and scheduling: reusable demos (host agent, approved knowledge, flow, files, allowed websites, access and recording rules) with autosaved drafts, preview, and immutable published versions; weekly availability in the business timezone (DST-safe, stored in UTC); public booking pages with double-booking protection, idempotent bookings, confirmation/reschedule/cancel/reminder emails in Mailpit; group sessions with limited, revocable, hashed join links; public join page with AI disclosure, recording and privacy notice, and a lobby. Session lifecycle runs in the worker (lobby opens, no-show, host unavailable). The live room is PLANNED until P9 | done |
 | P9 | Meeting room and AI host: a real WebRTC room on this computer (LiveKit, `LOCAL_REAL`) with camera/microphone check, participant tiles and chat; an AI host worker joins as a data-only participant, posts the AI notice, steps through the published flow and answers guest questions from approved knowledge with sources (text only — voice is `DISABLED` by a budget flag). Staff watch as observers or join as co-host, take over (the AI stops at once), hand back, or end the demo. If the host cannot join, guests get the static presentation | done |
-| P10–P11 | Browser demo and report → investor readiness | planned |
+| P10 | Browser demo and report: in a demo step the AI host opens, clicks, types into and points at a local sample product (synthetic data) in an isolated browser — only allowed sites, every request and redirect checked, internal addresses blocked, no credentials in the browser — and guests see a captioned screenshot after each action (not live video). A failed action falls back to the step text. After the demo a report shows attendance, steps, browser actions, questions and answers, open points, objections and usage with an estimated prototype charge (INR rate card, nothing billed); the owner corrects it and approves it into the lead's timeline with a follow-up task | done |
+| P11 | Investor readiness | planned |
 
 ## Capability modes
 
@@ -42,6 +43,7 @@ make seed       # demo data: sign in as founder@example.test / local-demo-passwo
 make worker     # optional terminal 3: background worker (agent runs, outbound email, knowledge jobs, chat retention); recovers work after a crash
 make dev-livekit  # terminal 4: the meeting room server on ws://127.0.0.1:7880 (dev keys, this computer only)
 make dev-host     # terminal 5: the AI host worker that joins demo rooms
+make dev-sample   # terminal 6: the sample product the AI host demos on http://127.0.0.1:8300
 ```
 
 The API also processes queued work right after each request, so the demo works without `make worker`;
@@ -66,6 +68,14 @@ back / end). Without LiveKit running, guests see the static presentation instead
 and set `LIVEKIT_URL=ws://<this-mac-ip>:7880` in `.env` (dev keys — never on an untrusted network).
 Moving to LiveKit Cloud is a settings change: `LIVEKIT_URL`, `LIVEKIT_API_URL`, `LIVEKIT_API_KEY`,
 `LIVEKIT_API_SECRET`.
+
+**Browser demo and report (P10):** with `make dev-sample` running too, the seeded Northstar Flow demo
+has an "Approve a request" step: the AI host opens the sample product, approves AP-1001 and points at
+the new status, and guests see a screenshot with a caption after each action. Add your own actions in
+Demo Studio → Flow → a section step → "Browser actions" (open, click, type into, point at; at most 10;
+only the sample product or the demo's allowed websites). When the session ends, the session page links
+to its report: correct the outcome, then "Add to the lead's timeline" creates the activity and a
+follow-up task on the booked lead. Usage per session is under `GET /api/v1/usage/events`.
 
 Sign-in is **prototype-only** (local email + password). Production identity (OIDC/MFA) is a Stage B item.
 

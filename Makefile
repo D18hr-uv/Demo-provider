@@ -23,6 +23,7 @@ setup: ## Install deps, start local services, create DBs, migrate (idempotent)
 	scripts/db-setup.sh
 	@test -f .env || (cp .env.example .env && echo "created .env from .env.example")
 	cd $(API_DIR) && uv sync
+	cd $(API_DIR) && uv run playwright install chromium
 	cd $(WEB_DIR) && npm ci
 	$(MAKE) migrate
 

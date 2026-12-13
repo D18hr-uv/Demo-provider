@@ -30,15 +30,25 @@ ACTIONS = [
 ]
 
 
-def _browser_demo(api, clean_db: Engine):  # type: ignore[no-untyped-def]
+def _browser_demo(api, clean_db: Engine, base: str | None = None):  # type: ignore[no-untyped-def]
     s = demo_setup(api)
     d = create_demo(s)
+    actions = (
+        ACTIONS
+        if base is None
+        else [
+            {"type": "open", "url": f"{base}/approvals", "label": "Approvals"},
+            {"type": "click", "target": "[data-demo=open-AP-1001]", "label": "AP-1001"},
+            {"type": "click", "target": "[data-demo=approve]", "label": "Approve"},
+            {"type": "inspect", "target": "[data-demo=status]", "label": "the status"},
+        ]
+    )
     steps = [
         {"kind": "welcome", "title": "Hi"},
         {
             "kind": "section",
             "title": "Approvals",
-            "config": {"text": "Approvals in one place.", "actions": ACTIONS},
+            "config": {"text": "Approvals in one place.", "actions": actions},
         },
         {"kind": "closing", "title": "Bye"},
     ]
@@ -72,7 +82,7 @@ def _browser_demo(api, clean_db: Engine):  # type: ignore[no-untyped-def]
 def _engine(
     clean_db: Engine, sid: str, clock: Clock, room: FakeRoom, browser: FakeBrowser, tmp_path: Path
 ) -> host.HostEngine:
-    return host.HostEngine(
+    eng = host.HostEngine(
         clean_db,
         uuid.UUID(sid),
         room,
@@ -82,6 +92,8 @@ def _engine(
         browser_factory=lambda domains, origins, on_blocked: browser,
         store=ObjectStore(tmp_path / "storage"),
     )
+    eng.action_dwell = 0  # tests that time the pause set it themselves
+    return eng
 
 
 def _run_to_browser_step(eng: host.HostEngine, clock: Clock) -> None:
@@ -228,3 +240,71 @@ def test_shot_of_another_session_is_not_found(api, clean_db: Engine, sim, tmp_pa
         f"/api/v1/demo-sessions/{out['session']['id']}/shots/{shot}", headers=other["h"]
     )
     assert r.status_code == 404
+
+
+def test_each_screenshot_stays_up_and_the_step_timer_starts_after_the_actions(  # type: ignore[no-untyped-def]
+    api, clean_db: Engine, sim, tmp_path: Path
+) -> None:
+    """Guests must be able to follow: the host pauses on each screenshot, and the step's own
+    time starts only once its actions are done."""
+    s, sess, g, pt = _browser_demo(api, clean_db)
+    row = _session(clean_db, sess["id"])
+    clock, room = Clock(row.start_at), FakeRoom()
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+        clock.at += timedelta(seconds=seconds)
+
+    eng = _engine(clean_db, sess["id"], clock, room, FakeBrowser(), tmp_path)
+    eng.action_dwell, eng.sleep = 2.5, sleep
+    _run_to_browser_step(eng, clock)
+    assert waits == [2.5, 2.5]  # between actions; the last one stays up for the step
+    # 40 s after the actions finished, not after the step was first shown.
+    clock.at += timedelta(seconds=39)
+    asyncio.run(eng.tick())
+    assert [m["payload"] for m in room.sent if m["topic"] == "stage"][-1]["title"] == "Approvals"
+    clock.at += timedelta(seconds=2)
+    asyncio.run(eng.tick())
+    assert [m["payload"] for m in room.sent if m["topic"] == "stage"][-1]["title"] == "Bye"
+
+
+class _Hangs(FakeBrowser):
+    def __init__(self, where: str) -> None:
+        super().__init__()
+        self.where = where
+
+    async def start(self) -> None:
+        if self.where == "start":
+            await asyncio.sleep(3600)
+        if self.where == "crash":
+            raise RuntimeError("chromium did not start")
+        await super().start()
+
+    async def run(self, action: Any):  # type: ignore[no-untyped-def]
+        if self.where == "run":
+            await asyncio.sleep(3600)
+        return await super().run(action)
+
+
+@pytest.mark.parametrize("where", ["start", "run", "crash"])
+def test_a_hung_or_broken_browser_falls_back_to_the_step_text(  # type: ignore[no-untyped-def]
+    api, clean_db: Engine, sim, tmp_path: Path, where: str
+) -> None:
+    s, sess, g, pt = _browser_demo(api, clean_db)
+    row = _session(clean_db, sess["id"])
+    clock, room, browser = Clock(row.start_at), FakeRoom(), _Hangs(where)
+    eng = _engine(clean_db, sess["id"], clock, room, browser, tmp_path)
+    eng.browser_deadline = 0.2
+    asyncio.run(asyncio.wait_for(_async_run_to_browser_step(eng, clock), 10))
+    ev = _events(clean_db, sess["id"])
+    assert "browser.failed" in ev
+    last_stage = [m["payload"] for m in room.sent if m["topic"] == "stage"][-1]
+    assert last_stage.get("kind") != "browser" and last_stage["text"] == "Approvals in one place."
+
+
+async def _async_run_to_browser_step(eng: host.HostEngine, clock: Clock) -> None:
+    await eng.start()
+    await eng.tick()
+    clock.at += timedelta(seconds=41)
+    await eng.tick()

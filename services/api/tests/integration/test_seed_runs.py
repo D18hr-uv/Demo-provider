@@ -98,3 +98,23 @@ def test_seed_demos_once(clean_db: Engine) -> None:
     )
     assert rows == [("published", 1, 1), ("published", 1, 1)]
     assert _q(clean_db, "SELECT count(*) FROM availability_schedules") == [(2,)]
+
+
+def test_seeded_software_demo_has_a_valid_browser_step(clean_db: Engine) -> None:
+    """P10: the software demo walks through the sample product's approval flow."""
+    from sqlalchemy import select
+
+    from app.modules.demos import service, validation
+    from app.modules.demos.models import DemoConfig
+    from app.seeds.demo import seed_demos
+
+    with Session(clean_db) as db, db.begin():
+        seed_demo(db)
+    seed_demos(clean_db)
+    with Session(clean_db) as db:
+        demo = db.scalars(select(DemoConfig).where(DemoConfig.demo_type == "software")).one()
+        steps = service.steps_of(db, demo)
+        actions = [a for s in steps for a in (s.config_json or {}).get("actions", [])]
+        assert [a["type"] for a in actions] == ["open", "open", "click", "click", "inspect"]
+        assert validation.problems(db, demo, steps) == []
+        assert demo.current_version is not None

@@ -230,3 +230,29 @@ def test_other_tenant_gets_404(api, clean_db: Engine) -> None:  # type: ignore[n
         other["c"].get(f"/api/v1/leads/{s['lead']['id']}/tasks", headers=other["h"]).status_code
         == 404
     )
+
+
+def test_usage_lines_are_summed_per_feature(api, clean_db: Engine) -> None:  # type: ignore[no-untyped-def]
+    from app.modules.usage import service as usage
+
+    s, sid = _booked(api, clean_db)
+    with Session(clean_db) as db, db.begin():
+        tid = db.get(DemoSession, uuid.UUID(sid)).tenant_id  # type: ignore[union-attr]
+        for i in range(4):
+            usage.record(
+                db,
+                tid,
+                "browser.action",
+                "local-browser",
+                "LOCAL",
+                "action",
+                1,
+                f"browser:{sid}:1:{i}",
+                source_ref=sid,
+            )
+    _run(clean_db, sid)
+    events = _report(s, sid).json()["data"]["report"]["usage"]["events"]
+    features = [e["feature"] for e in events]
+    assert len(features) == len(set(features))
+    line = next(e for e in events if e["feature"] == "browser.action")
+    assert line["quantity"] == 4 and line["customer_charge_minor"] == 4 * 50

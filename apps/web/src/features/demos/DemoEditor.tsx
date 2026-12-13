@@ -20,7 +20,7 @@ import {
 } from "./format";
 import { LinksPanel } from "./LinksPanel";
 import { PreviewPanel } from "./PreviewPanel";
-import { createAutosave, draftEditor } from "./autosave";
+import { createAutosave, draftEditor, isNewer } from "./autosave";
 import type { Demo } from "./types";
 
 type Draft = Pick<
@@ -96,6 +96,7 @@ export function DemoEditor() {
         setLoadError(r.error.message);
         return;
       }
+      if (!isNewer(revision.current, r.data.revision)) return;
       revision.current = r.data.revision;
       setDemo(r.data);
       const loaded = draftOf(r.data);
@@ -112,10 +113,17 @@ export function DemoEditor() {
 
   useEffect(() => {
     if (!activeTenantId) return;
-    apiRequest<Demo>("GET", `/api/v1/demos/${id}`, { tenantId: activeTenantId }).then(receive);
+    let live = true;
+    apiRequest<Demo>("GET", `/api/v1/demos/${id}`, { tenantId: activeTenantId }).then((r) => {
+      if (live) receive(r);
+    });
+    return () => {
+      live = false;
+    };
   }, [activeTenantId, id, receive]);
 
   const applied = useCallback((d: Demo) => {
+    if (!isNewer(revision.current, d.revision)) return;
     revision.current = d.revision;
     setDemo(d);
   }, []);

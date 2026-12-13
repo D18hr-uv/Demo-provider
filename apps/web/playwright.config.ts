@@ -19,6 +19,8 @@ const API_ENV = {
   LIVEKIT_API_KEY: "devkey",
   LIVEKIT_API_SECRET: "secret",
   HOST_STEP_SECONDS: "3",
+  // P10: the demo browser may open the E2E copy of the sample product.
+  DEMO_SANDBOX_ORIGINS: '["http://127.0.0.1:8310"]',
 };
 
 export default defineConfig({
@@ -36,13 +38,17 @@ export default defineConfig({
     },
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: /meeting\.spec\.ts/ },
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: /(meeting|browser-demo)\.spec\.ts/,
+    },
     // The meeting tests run several browsers with live media: run them after the rest, so they
     // neither starve nor are starved by the other tests.
     {
       name: "meeting",
       use: { ...devices["Desktop Chrome"] },
-      testMatch: /meeting\.spec\.ts/,
+      testMatch: /(meeting|browser-demo)\.spec\.ts/,
       dependencies: ["chromium"],
     },
   ],
@@ -70,6 +76,15 @@ export default defineConfig({
       wait: { stderr: /AI host worker .* started/ },
       reuseExistingServer: false,
       timeout: 60_000,
+    },
+    {
+      // P10: the sample product the AI host demos (synthetic data only).
+      command: "uv run python -m app.sample_product",
+      cwd: "../../services/api",
+      env: { SAMPLE_PRODUCT_PORT: "8310" },
+      url: "http://127.0.0.1:8310/",
+      reuseExistingServer: false,
+      timeout: 30_000,
     },
     {
       command: "npx next dev --port 3100",

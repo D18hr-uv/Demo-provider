@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     # P10: origins the demo browser may open besides tenant-allowed public domains (synthetic data)
     demo_sandbox_origins: list[str] = ["http://127.0.0.1:8300"]
     browser_action_timeout_ms: int = 10000
+    browser_action_dwell_seconds: float = 2.5
 
     @field_validator("database_url")
     @classmethod

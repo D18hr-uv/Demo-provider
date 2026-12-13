@@ -13,7 +13,7 @@ import asyncio
 import logging
 import uuid
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -34,7 +34,7 @@ from app.modules.demos.preview import answer_from_sources
 from app.modules.demos.schemas import Action, ClickAction, FillAction, InspectAction, OpenAction
 from app.modules.knowledge.storage import ObjectStore
 from app.modules.meeting import adapter as adapter_mod
-from app.modules.meeting.browser import ActionFailed, BrowserLike
+from app.modules.meeting.browser import BrowserLike
 from app.modules.meeting.control import ai_may_act
 from app.modules.meeting.rooms import OPEN, room_name
 from app.modules.meeting.transport import RoomClient
@@ -153,6 +153,11 @@ class HostEngine:
         self.browser_factory = browser_factory
         self.browser: BrowserLike | None = None
         self.browser_broken = False
+        # Guests need time to read each screenshot before the next action replaces it.
+        self.action_dwell = get_settings().browser_action_dwell_seconds
+        self.sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
+        # Hard limit on browser start-up and on each action, beyond Playwright's own timeouts.
+        self.browser_deadline = get_settings().browser_action_timeout_ms / 1000 + 5
         self.store = store or ObjectStore(get_settings().storage_dir)
         self.room.on_data(self._on_data)
         self.room.on_join(self._on_join)
@@ -345,7 +350,7 @@ class HostEngine:
         browser, self.browser = self.browser, None
         if browser is not None:
             try:
-                await browser.close()
+                await asyncio.wait_for(browser.close(), 10)
             except Exception:  # noqa: BLE001 — the process is going away either way
                 log.warning("browser close failed for %s", self.session_id)
 
@@ -378,6 +383,18 @@ class HostEngine:
         if not raw or self.browser_factory is None or self.browser_broken:
             return
         actions = TypeAdapter(list[Action]).validate_python(raw)
+        try:
+            await self._do_actions(index, actions)
+        except Exception as exc:  # noqa: BLE001 — a broken browser never ends the demo
+            reason = "timed out" if isinstance(exc, TimeoutError) else str(exc)[:300]
+            log.warning("browser failed for %s: %s", self.session_id, reason)
+            await self._browser_failed(index, reason or type(exc).__name__)
+        finally:
+            # The step's own time starts once its actions are done.
+            self.last_step_at = self.clock()
+
+    async def _do_actions(self, index: int, actions: list[Any]) -> None:
+        assert self.browser_factory is not None
         tools = self.snap.get("tools") or {}
         if self.browser is None:
             self.browser = self.browser_factory(
@@ -385,16 +402,17 @@ class HostEngine:
                 list(get_settings().demo_sandbox_origins),
                 self._on_blocked,
             )
-            await self.browser.start()
+            await asyncio.wait_for(self.browser.start(), self.browser_deadline)
         for i, action in enumerate(actions):
+            if i > 0:
+                await self.sleep(self.action_dwell)
+            with Session(self.db_engine) as db, db.begin():
+                if not heartbeat(db, self.session_id, self.worker_id, self.clock()):
+                    return  # our lease is gone
             with Session(self.db_engine) as db:
                 if not ai_may_act(db, self.session_id):
                     return  # a person took over: the rest of the step is theirs
-            try:
-                result = await self.browser.run(action)
-            except ActionFailed as exc:
-                await self._browser_failed(index, exc.reason)
-                return
+            result = await asyncio.wait_for(self.browser.run(action), self.browser_deadline)
             caption = self._caption(action, result.text)
             key, _sha = await asyncio.to_thread(self.store.put, self.tenant_id(), result.png)
             with Session(self.db_engine) as db, db.begin():

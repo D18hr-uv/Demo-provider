@@ -396,6 +396,38 @@ def seed_chat_widgets(engine: Engine) -> int:
     return created
 
 
+def _add_product_tour(db: Session, tenant_id: uuid.UUID, demo_id: uuid.UUID) -> None:
+    """P10: a step where the AI host walks through the local sample product (synthetic data)."""
+    from app.core.config import get_settings
+    from app.modules.demos import service as demo_service
+    from app.modules.demos.schemas import StepIn
+
+    base = get_settings().demo_sandbox_origins[0].rstrip("/")
+    demo = demo_service.get_demo(db, tenant_id, demo_id)
+    steps = [
+        StepIn(kind=s.kind, title=s.title, config=s.config_json)
+        for s in demo_service.steps_of(db, demo)
+    ]
+    tour = StepIn.model_validate(
+        {
+            "kind": "section",
+            "title": "Approve a request",
+            "config": {
+                "text": "Requests wait in one queue; a manager approves them in one click.",
+                "actions": [
+                    {"type": "open", "url": f"{base}/", "label": "the dashboard"},
+                    {"type": "open", "url": f"{base}/approvals", "label": "Approvals"},
+                    {"type": "click", "target": "[data-demo=open-AP-1001]", "label": "AP-1001"},
+                    {"type": "click", "target": "[data-demo=approve]", "label": "Approve"},
+                    {"type": "inspect", "target": "[data-demo=status]", "label": "the status"},
+                ],
+            },
+        }
+    )
+    at = next((i for i, s in enumerate(steps) if s.kind in ("qa", "closing")), len(steps))
+    demo_service.replace_steps(db, tenant_id, demo_id, [*steps[:at], tour, *steps[at:]], None)
+
+
 def seed_demos(engine: Engine) -> int:
     """P8: per demo tenant, save weekday demo hours in the business timezone and publish one demo
     (hosted by the tenant's first active agent, using its approved knowledge) with a booking
@@ -457,6 +489,8 @@ def seed_demos(engine: Engine) -> int:
                     knowledge_source_ids=list(sources),
                 ),
             )
+            if d["demo_type"] == "software":
+                _add_product_tour(db, tenant_id, demo.id)
             demo_preview.publish(db, tenant_id, demo.id, user.id)
             demo_sessions.create_booking_link(db, tenant_id, demo.id)
             created += 1

@@ -92,19 +92,25 @@ def _usage(db: Session, session: DemoSession) -> dict[str, Any]:
         .where(UsageEvent.tenant_id == session.tenant_id, UsageEvent.source_ref == str(session.id))
         .order_by(UsageEvent.occurred_at, UsageEvent.feature)
     ).all()
-    return {
-        "events": [
+    lines: dict[str, dict[str, Any]] = {}
+    for u in rows:
+        line = lines.setdefault(
+            u.feature,
             {
                 "feature": u.feature,
-                "quantity": u.quantity,
+                "quantity": 0,
                 "unit": u.unit,
-                "estimated_cost_minor": u.estimated_cost_minor,
-                "customer_charge_minor": u.customer_charge_minor,
+                "estimated_cost_minor": 0,
+                "customer_charge_minor": 0,
                 "provider": u.provider,
                 "mode": u.mode,
-            }
-            for u in rows
-        ],
+            },
+        )
+        line["quantity"] += u.quantity
+        line["estimated_cost_minor"] += u.estimated_cost_minor
+        line["customer_charge_minor"] += u.customer_charge_minor
+    return {
+        "events": list(lines.values()),
         "estimated_cost_minor": sum(u.estimated_cost_minor for u in rows),
         "customer_charge_minor": sum(u.customer_charge_minor for u in rows),
         "currency": rates.CURRENCY,

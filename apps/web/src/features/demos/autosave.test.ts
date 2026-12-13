@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAutosave, draftEditor } from "./autosave";
+import { createAutosave, draftEditor, isNewer } from "./autosave";
 
 describe("createAutosave", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -64,5 +64,16 @@ describe("draftEditor", () => {
   });
   it("ignores edits before a draft is loaded", () => {
     expect(draftEditor<{ a: string }>().set("a", "x")).toBeNull();
+  });
+});
+
+describe("isNewer", () => {
+  it("accepts the first load and anything not older than what we have", () => {
+    expect(isNewer(0, 1)).toBe(true);
+    expect(isNewer(3, 3)).toBe(true);
+    expect(isNewer(3, 4)).toBe(true);
+  });
+  it("ignores a load that started before our own save finished", () => {
+    expect(isNewer(4, 3)).toBe(false);
   });
 });
