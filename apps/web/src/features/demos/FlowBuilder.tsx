@@ -3,6 +3,7 @@
 import { useState } from "react";
 import ui from "@/components/ui/ui.module.css";
 import { apiRequest } from "@/lib/api/client";
+import { ActionsEditor } from "./ActionsEditor";
 import { STEP_KINDS, stepKindLabel } from "./format";
 import type { Demo, Step, StepKind } from "./types";
 
@@ -161,6 +162,16 @@ export function FlowBuilder({
                   disabled={!editable}
                   onChange={(e) =>
                     update(i, { config: { ...s.config, url: e.target.value || undefined } })
+                  }
+                />
+                <ActionsEditor
+                  step={i + 1}
+                  actions={s.config.actions ?? []}
+                  editable={editable}
+                  onChange={(actions) =>
+                    update(i, {
+                      config: { ...s.config, actions: actions.length ? actions : undefined },
+                    })
                   }
                 />
               </div>

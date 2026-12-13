@@ -116,6 +116,11 @@ export function SessionDetail() {
           <span className={`${ui.badge} ${ui.badgeWarn}`}>Room: {s.provider_mode}</span>
         </p>
         {s.room_note && <p className={ui.hint}>{s.room_note}</p>}
+        {ended && (
+          <Link className={ui.button} href={`/demo-sessions/${s.id}/report`}>
+            Open report
+          </Link>
+        )}
         {["waiting", "live", "degraded"].includes(s.status) && (
           <div className={ui.row}>
             <Link className={ui.button} href={`/demo-sessions/${s.id}/room?role=observer`}>

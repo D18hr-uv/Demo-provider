@@ -1,9 +1,16 @@
+import type { DemoAction } from "./actions";
 import type { SlotView } from "./format";
 export type DemoType =
   "software" | "api_sandbox" | "media" | "product_media" | "education" | "services";
 export type StepKind = "welcome" | "discovery" | "section" | "qa" | "closing";
 
-export type StepConfig = { text?: string; prompt?: string; asset_id?: string; url?: string };
+export type StepConfig = {
+  text?: string;
+  prompt?: string;
+  asset_id?: string;
+  url?: string;
+  actions?: DemoAction[];
+};
 export type Step = { sequence?: number; kind: StepKind; title: string; config: StepConfig };
 export type Asset = {
   id: string;

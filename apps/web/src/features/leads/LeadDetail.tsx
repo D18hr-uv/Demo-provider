@@ -9,6 +9,7 @@ import { apiRequest } from "@/lib/api/client";
 import { useTenantData } from "@/lib/api/useTenantData";
 import { LeadConversations } from "@/features/conversations/LeadConversations";
 import { LeadRuns } from "@/features/orchestration/RunPanel";
+import { LeadTasks } from "./LeadTasks";
 import { QualificationPanel } from "@/features/qualification/QualificationPanel";
 import { ResearchPanel } from "@/features/qualification/ResearchPanel";
 import { canOverride, canResearch } from "@/features/qualification/types";
@@ -173,6 +174,7 @@ export function LeadDetail() {
         onChange={refresh}
       />
       <LeadRuns tenantId={activeTenantId} leadId={l.id} />
+      <LeadTasks tenantId={activeTenantId} leadId={l.id} />
       <section className={ui.card} aria-labelledby="timeline-h">
         <h2 id="timeline-h" className={ui.h2}>
           Timeline
