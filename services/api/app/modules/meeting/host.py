@@ -1,0 +1,304 @@
+"""P9-04/05/07 the AI demo host.
+
+Exactly once: a worker claims a due session with one conditional UPDATE (and a 30-second
+heartbeat lease, so a crashed worker's session can be re-claimed but never doubled).
+
+Every message the host sends goes through ``_say``, which locks the session row, re-checks that
+the AI may act (session open, AI in control, no emergency stop) and publishes while holding the
+lock. A takeover that commits first therefore stops the message; one that arrives during the
+publish waits for it. Steps, questions and answers are recorded as session events for the report.
+"""
+
+import uuid
+from collections import deque
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import Engine, and_, func, or_, select, update
+from sqlalchemy.orm import Session
+
+from app.modules.demos import invites, lifecycle, sessions
+from app.modules.demos.models import DemoConfig, DemoEvent, DemoParticipant, DemoSession
+from app.modules.demos.preview import answer_from_sources
+from app.modules.meeting import adapter as adapter_mod
+from app.modules.meeting.control import ai_may_act
+from app.modules.meeting.rooms import OPEN, room_name
+from app.modules.meeting.transport import RoomClient
+
+LEASE = timedelta(seconds=30)
+MAX_QUESTION = 500
+MAX_QUEUE = 20
+HOST_IDENTITY = "ai-host"
+
+
+def claim_due(db: Session, worker_id: str, now: datetime) -> list[uuid.UUID]:
+    """Claim open sessions that have no live host. Exactly one worker wins each row."""
+    rows = db.execute(
+        update(DemoSession)
+        .where(
+            DemoSession.status.in_(OPEN),
+            DemoSession.end_at > now,
+            or_(
+                DemoSession.host_state == "none",
+                and_(
+                    DemoSession.host_state.in_(("claimed", "connected")),
+                    or_(
+                        DemoSession.host_heartbeat_at.is_(None),
+                        DemoSession.host_heartbeat_at < now - LEASE,
+                    ),
+                ),
+            ),
+        )
+        .values(host_state="claimed", host_worker_id=worker_id, host_heartbeat_at=now)
+        .returning(DemoSession.id)
+        .execution_options(synchronize_session=False)
+    )
+    return [r[0] for r in rows]
+
+
+def heartbeat(db: Session, session_id: uuid.UUID, worker_id: str, now: datetime) -> bool:
+    """Renew our lease. False means another worker has taken the session: stop."""
+    got = db.execute(
+        update(DemoSession)
+        .where(
+            DemoSession.id == session_id,
+            DemoSession.host_worker_id == worker_id,
+            DemoSession.host_state.in_(("claimed", "connected")),
+        )
+        .values(host_heartbeat_at=now)
+        .returning(DemoSession.id)
+        .execution_options(synchronize_session=False)
+    ).first()
+    return got is not None
+
+
+def release(db: Session, session_id: uuid.UUID, worker_id: str) -> None:
+    db.execute(
+        update(DemoSession)
+        .where(
+            DemoSession.id == session_id,
+            DemoSession.host_worker_id == worker_id,
+            DemoSession.host_state.in_(("claimed", "connected")),
+        )
+        .values(host_state="none", host_worker_id=None, host_heartbeat_at=None)
+        .execution_options(synchronize_session=False)
+    )
+
+
+def mark_fallback(db: Session, session_id: uuid.UUID, worker_id: str, reason: str) -> None:
+    session = db.get(DemoSession, session_id, with_for_update=True)
+    if session is None or session.host_worker_id != worker_id:
+        return
+    session.host_state = "fallback"
+    lifecycle.event(db, session, "host.fallback", "ai-host", {"reason": reason[:200]})
+
+
+class HostEngine:
+    def __init__(
+        self,
+        db_engine: Engine,
+        session_id: uuid.UUID,
+        room: RoomClient,
+        worker_id: str,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        step_seconds: int = 40,
+    ) -> None:
+        self.db_engine, self.session_id, self.room = db_engine, session_id, room
+        self.worker_id, self.clock, self.step_seconds = worker_id, clock, step_seconds
+        self.questions: deque[tuple[str, str, str]] = deque(maxlen=MAX_QUEUE)
+        self.disclosed = False
+        self.last_step_at: datetime | None = None
+        self.snap: dict[str, Any] = {}
+        self.host_name = "AI host"
+        self.room.on_data(self._on_data)
+
+    # --- inbound -----------------------------------------------------------------------------
+    def _on_data(self, identity: str, name: str, topic: str, payload: dict[str, Any]) -> None:
+        if topic != "question" or identity == HOST_IDENTITY:
+            return
+        text = str(payload.get("text", "")).strip()[:MAX_QUESTION]
+        if text:
+            self.questions.append((identity, name[:60], text))
+
+    # --- lifecycle ---------------------------------------------------------------------------
+    def token(self) -> str:
+        with Session(self.db_engine) as db:
+            session = db.get(DemoSession, self.session_id)
+            assert session is not None
+            name = room_name(session)
+        return adapter_mod.get_adapter().token(name, HOST_IDENTITY, self.host_name, "ai-host")
+
+    async def start(self) -> None:
+        """Connect (the caller retries/falls back), then disclose."""
+        with Session(self.db_engine) as db, db.begin():
+            session = db.get(DemoSession, self.session_id, with_for_update=True)
+            assert session is not None
+            demo = db.get(DemoConfig, session.demo_config_id)
+            assert demo is not None
+            self.snap = sessions.published(db, demo, session.demo_version)
+            host = self.snap.get("host") or {}
+            self.host_name = str(host.get("name") or "AI host")
+            name = room_name(session)
+            adapter = adapter_mod.get_adapter()
+            adapter.ensure_room(name, session.capacity + 4)
+            session.room_ref, session.provider_mode = name, adapter.capabilities().mode
+        await self.room.connect(adapter.url, self.token())
+        with Session(self.db_engine) as db, db.begin():
+            session = db.get(DemoSession, self.session_id, with_for_update=True)
+            assert session is not None
+            seen = db.scalar(
+                select(func.count()).where(
+                    DemoEvent.session_id == session.id, DemoEvent.event_type == "host.joined"
+                )
+            )
+            session.host_state, session.host_worker_id = "connected", self.worker_id
+            session.host_heartbeat_at = self.clock()
+            lifecycle.event(
+                db,
+                session,
+                "host.rejoined" if seen else "host.joined",
+                "ai-host",
+                {"worker": self.worker_id},
+            )
+        await self._disclose()
+
+    async def _disclose(self) -> None:
+        if not self.disclosed:
+            self.disclosed = await self._say(
+                "chat", {"kind": "disclosure", "text": self.snap["disclosure"]}, "host.disclosed"
+            )
+
+    async def tick(self) -> bool:
+        """One pass. Returns False when the host is done with this session."""
+        now = self.clock()
+        with Session(self.db_engine) as db, db.begin():
+            session = db.get(DemoSession, self.session_id)
+            if session is None or session.status not in OPEN or session.host_state == "ended":
+                return False
+            if not heartbeat(db, self.session_id, self.worker_id, now):
+                return False
+            if now >= session.end_at:
+                return await self._finish(db, session)
+            if session.status == "waiting" and now >= session.start_at and self._attendees(db):
+                lifecycle.claim(db, session.id, "waiting", "live", now=now)
+        await self._disclose()
+        await self._next_step(now)
+        while self.questions:
+            await self._answer(*self.questions[0])
+            if not self._paused_recorded:
+                self.questions.popleft()
+            else:
+                break
+        return True
+
+    _paused_recorded = False
+
+    def _attendees(self, db: Session) -> int:
+        return (
+            db.scalar(
+                select(func.count()).where(
+                    DemoParticipant.session_id == self.session_id,
+                    DemoParticipant.role == "attendee",
+                    DemoParticipant.left_at.is_(None),
+                )
+            )
+            or 0
+        )
+
+    async def _finish(self, db: Session, session: DemoSession) -> bool:
+        if session.status in ("live", "degraded"):
+            lifecycle.transition(db, session, "completed", "ai-host", "Scheduled end")
+        session.host_state = "ended"
+        invites.revoke_all(db, session)
+        adapter_mod.get_adapter().close_room(room_name(session))
+        try:
+            await self.room.disconnect()
+        except Exception:  # noqa: BLE001 — the room is closing anyway
+            pass
+        return False
+
+    async def _next_step(self, now: datetime) -> None:
+        steps = self.snap.get("steps", [])
+        with Session(self.db_engine) as db:
+            session = db.get(DemoSession, self.session_id)
+            if session is None or session.status not in ("live", "degraded"):
+                return
+            nxt = session.current_step + 1
+        if nxt >= len(steps):
+            return
+        if self.last_step_at and now - self.last_step_at < timedelta(seconds=self.step_seconds):
+            return
+        st = steps[nxt]
+        cfg = st.get("config") or {}
+        payload = {
+            "index": nxt,
+            "total": len(steps),
+            "kind": st["kind"],
+            "title": st["title"],
+            "text": cfg.get("text") or cfg.get("prompt") or "",
+            "asset_id": cfg.get("asset_id"),
+            "url": cfg.get("url"),
+        }
+        if await self._say("stage", payload, "step.shown", step=nxt):
+            self.last_step_at = now
+
+    async def _answer(self, identity: str, name: str, text: str) -> None:
+        with Session(self.db_engine) as db:
+            tenant_id = db.scalar(
+                select(DemoSession.tenant_id).where(DemoSession.id == self.session_id)
+            )
+            ids = [uuid.UUID(k["id"]) for k in self.snap.get("knowledge", [])]
+            assert tenant_id is not None
+            result = answer_from_sources(db, tenant_id, ids, text)
+        payload = {
+            "kind": "answer",
+            "question": text,
+            "asked_by": name,
+            "text": result["text"],
+            "sources": result["sources"],
+            "abstained": result["abstained"],
+        }
+        await self._say(
+            "chat",
+            payload,
+            "answer.given",
+            pre=("question.asked", {"by": identity, "text": text}),
+            data={"abstained": result["abstained"], "sources": result["sources"]},
+        )
+
+    async def _say(
+        self,
+        topic: str,
+        payload: dict[str, Any],
+        event_type: str,
+        step: int | None = None,
+        pre: tuple[str, dict[str, Any]] | None = None,
+        data: dict[str, Any] | None = None,
+    ) -> bool:
+        with Session(self.db_engine) as db, db.begin():
+            if not ai_may_act(db, self.session_id, lock=True):
+                session = db.get(DemoSession, self.session_id)
+                if session is not None and not self._paused_recorded:
+                    lifecycle.event(db, session, "host.paused", "ai-host", {"skipped": event_type})
+                self._paused_recorded = True
+                return False
+            self._paused_recorded = False
+            session = db.get(DemoSession, self.session_id)
+            assert session is not None
+            if pre:
+                lifecycle.event(db, session, pre[0], "guest", pre[1])
+            message = {"type": topic, "from": HOST_IDENTITY, "name": self.host_name, **payload}
+            await self.room.publish(topic, message)
+            if step is not None:
+                session.current_step = step
+            lifecycle.event(
+                db,
+                session,
+                event_type,
+                "ai-host",
+                data
+                if data is not None
+                else {k: payload.get(k) for k in ("index", "title", "kind")},
+            )
+        return True

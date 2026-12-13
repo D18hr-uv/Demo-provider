@@ -30,16 +30,18 @@ def _sentence(text: str, question: str) -> str:
 
 def answer(db: Session, demo: DemoConfig, question: str) -> dict[str, Any]:
     """Answer from the demo's approved sources only, or abstain."""
-    ids = [
-        s.id
-        for s in validation.approved_sources(
-            db, demo.tenant_id, list(demo.knowledge_source_ids or [])
-        )
-    ]
+    return answer_from_sources(db, demo.tenant_id, list(demo.knowledge_source_ids or []), question)
+
+
+def answer_from_sources(
+    db: Session, tenant_id: uuid.UUID, source_ids: list[Any], question: str
+) -> dict[str, Any]:
+    """Answer only from these sources, and only those still approved; otherwise abstain."""
+    ids = [s.id for s in validation.approved_sources(db, tenant_id, list(source_ids))]
     if not ids:
         return {"text": ABSTAIN, "sources": [], "abstained": True}
     result = retrieval.search(
-        db, demo.tenant_id, question, business_ids=None, source_ids=ids, fact_business_ids=[]
+        db, tenant_id, question, business_ids=None, source_ids=ids, fact_business_ids=[]
     )
     if result.status != "ANSWERED" or not result.evidence:
         return {"text": ABSTAIN, "sources": [], "abstained": True}
