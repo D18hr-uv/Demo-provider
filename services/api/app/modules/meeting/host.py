@@ -512,7 +512,12 @@ class HostEngine:
             payload,
             "answer.given",
             pre=("question.asked", {"by": identity, "text": text}),
-            data={"abstained": result["abstained"], "sources": result["sources"]},
+            data={
+                "abstained": result["abstained"],
+                "sources": result["sources"],
+                "question": text,
+                "answer": str(result["text"])[:1000],
+            },
         )
 
     async def _say(

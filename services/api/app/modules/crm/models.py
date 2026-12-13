@@ -220,3 +220,32 @@ class Activity(IdMixin, Base):
     details: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
+
+
+class FollowUpTask(IdMixin, Base):
+    """P10-07 a follow-up a person approved from a demo report. One per source."""
+
+    __tablename__ = "follow_up_tasks"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "source_type", "source_ref", name="uq_follow_up_tasks_source"
+        ),
+        CheckConstraint("status IN ('open', 'done')", name="status_valid"),
+        Index("ix_follow_up_tasks_lead", "tenant_id", "lead_id", "due_at"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = _tenant_fk()
+    lead_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("leads.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="open")
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    source_ref: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

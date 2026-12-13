@@ -11,7 +11,15 @@ from app.modules.conversations.models import (
     SuppressionRecord,
     WebhookEvent,
 )
-from app.modules.crm.models import Activity, Company, Contact, Lead, LeadSource, PipelineStage
+from app.modules.crm.models import (
+    Activity,
+    Company,
+    Contact,
+    FollowUpTask,
+    Lead,
+    LeadSource,
+    PipelineStage,
+)
 from app.modules.demos.models import (
     BookingLink,
     DemoAsset,
@@ -20,6 +28,7 @@ from app.modules.demos.models import (
     DemoInvite,
     DemoNotification,
     DemoParticipant,
+    DemoReport,
     DemoSession,
     DemoShot,
     DemoStep,
@@ -45,7 +54,9 @@ from app.modules.tenants.models import Membership, Tenant, Workspace
 from app.modules.usage.models import UsageEvent
 
 __all__ = [
+    "DemoReport",
     "DemoShot",
+    "FollowUpTask",
     "UsageEvent",
     "AvailabilitySchedule",
     "Booking",

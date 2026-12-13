@@ -359,3 +359,28 @@ class DemoShot(IdMixin, Base):
     page_url: Mapped[str] = mapped_column(Text, nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = _created()
+
+
+class DemoReport(IdMixin, Base):
+    """P10-06 the post-demo report. The generated part never changes once built; a person's
+    corrections are kept beside it in edited_json."""
+
+    __tablename__ = "demo_reports"
+    __table_args__ = (
+        _session_fk("demo_reports"),
+        UniqueConstraint("session_id", name="uq_demo_reports_session"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = _tenant()
+    session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    generated_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    edited_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    edited_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    crm_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    crm_approved_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = _created()

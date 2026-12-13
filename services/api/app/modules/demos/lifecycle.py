@@ -75,6 +75,14 @@ def transition(
     _stamp(session, to, now, reason)
     event(db, session, f"session.{to}", actor, {"from": frm, "reason": reason}, now)
     db.flush()
+    _meter(db, session, to)
+
+
+def _meter(db: Session, session: DemoSession, to: str) -> None:
+    if to in TERMINAL_SESSION:
+        from app.modules.demos.metering import meter_session  # usage imports demos models
+
+        meter_session(db, session)
 
 
 def claim(
@@ -104,4 +112,5 @@ def claim(
     assert session is not None
     event(db, session, f"session.{to}", "scheduler", {"from": frm, "reason": reason}, now)
     db.flush()
+    _meter(db, session, to)
     return session
