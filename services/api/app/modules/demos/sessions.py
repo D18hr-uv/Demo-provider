@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, not_found
 from app.modules.demos import invites, lifecycle, service
+from app.modules.demos.invites import iso
 from app.modules.demos.models import (
     BookingLink,
     DemoConfig,
@@ -186,7 +187,7 @@ def booking_link_out(link: BookingLink | None) -> dict[str, Any] | None:
         "id": str(link.id),
         "url": f"/book/{link.link_key}",
         "active": link.revoked_at is None,
-        "created_at": link.created_at.isoformat() if link.created_at else None,
+        "created_at": iso(link.created_at),
     }
 
 
@@ -204,8 +205,8 @@ def session_out(db: Session, session: DemoSession, detail: bool = False) -> dict
         "demo_version": session.demo_version,
         "mode": session.mode,
         "status": session.status,
-        "start_at": session.start_at.isoformat(),
-        "end_at": session.end_at.isoformat(),
+        "start_at": iso(session.start_at),
+        "end_at": iso(session.end_at),
         "timezone": session.timezone,
         "start_local": local_label(session.start_at, session.timezone),
         "capacity": session.capacity,
@@ -242,8 +243,8 @@ def session_out(db: Session, session: DemoSession, detail: bool = False) -> dict
                 "display_name": p.display_name,
                 "email": p.email,
                 "role": p.role,
-                "joined_at": p.joined_at.isoformat(),
-                "left_at": p.left_at.isoformat() if p.left_at else None,
+                "joined_at": iso(p.joined_at),
+                "left_at": iso(p.left_at),
             }
             for p in db.scalars(
                 select(DemoParticipant)
@@ -270,7 +271,7 @@ def events(db: Session, tenant_id: uuid.UUID, session_id: uuid.UUID) -> list[dic
     return [
         {
             "event_type": e.event_type,
-            "occurred_at": e.occurred_at.isoformat(),
+            "occurred_at": iso(e.occurred_at),
             "actor": e.actor_ref,
             "data": e.data_redacted,
         }

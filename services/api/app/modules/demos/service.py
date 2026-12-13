@@ -10,6 +10,7 @@ from app.core.errors import AppError, not_found
 from app.modules.agents.models import Agent
 from app.modules.businesses.models import BusinessProfile
 from app.modules.demos import validation
+from app.modules.demos.invites import iso
 from app.modules.demos.models import DemoAsset, DemoConfig, DemoStep, DemoVersion
 from app.modules.demos.schemas import Access, DemoIn, DemoPatch, Fallback, Policies, StepIn, Tools
 from app.modules.knowledge.storage import ObjectStore
@@ -257,7 +258,7 @@ def asset_out(a: DemoAsset) -> dict[str, Any]:
         "media_type": a.media_type,
         "size_bytes": a.size_bytes,
         "checksum": a.checksum,
-        "created_at": a.created_at.isoformat() if a.created_at else None,
+        "created_at": iso(a.created_at),
     }
 
 
@@ -370,7 +371,7 @@ def demo_out(db: Session, demo: DemoConfig) -> dict[str, Any]:
         "steps": [step_out(s) for s in steps],
         "assets": [asset_out(a) for a in assets_of(db, demo)],
         "problems": validation.as_dicts(validation.problems(db, demo, steps)),
-        "updated_at": demo.updated_at.isoformat() if demo.updated_at else None,
+        "updated_at": iso(demo.updated_at),
     }
 
 
@@ -384,5 +385,5 @@ def summary_out(db: Session, demo: DemoConfig) -> dict[str, Any]:
         "current_version": demo.current_version,
         "has_changes": demo.has_changes,
         "business_name": business_name(db, demo),
-        "updated_at": demo.updated_at.isoformat() if demo.updated_at else None,
+        "updated_at": iso(demo.updated_at),
     }

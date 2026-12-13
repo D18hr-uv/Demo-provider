@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.modules.demos import service, validation
+from app.modules.demos.invites import iso
 from app.modules.demos.models import DemoConfig, DemoVersion
 from app.modules.knowledge import retrieval
 
@@ -138,7 +139,7 @@ def versions(db: Session, tenant_id: uuid.UUID, demo_id: uuid.UUID) -> list[dict
     return [
         {
             "version": v.version,
-            "published_at": v.published_at.isoformat(),
+            "published_at": iso(v.published_at),
             "objective": v.snapshot_json.get("objective"),
             "name": v.snapshot_json.get("name"),
         }

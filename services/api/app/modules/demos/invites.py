@@ -13,6 +13,11 @@ from app.core.errors import not_found
 from app.modules.demos.models import DemoInvite, DemoSession
 
 
+def iso(value: datetime | None) -> str | None:
+    """Every time the API returns is UTC (storage is UTC; the DB session may not be)."""
+    return value.astimezone(UTC).isoformat() if value is not None else None
+
+
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -65,10 +70,10 @@ def invite_out(inv: DemoInvite) -> dict[str, Any]:
         "id": str(inv.id),
         "role": inv.role,
         "label": inv.label,
-        "expires_at": inv.expires_at.isoformat(),
+        "expires_at": iso(inv.expires_at),
         "max_uses": inv.max_uses,
         "use_count": inv.use_count,
-        "revoked_at": inv.revoked_at.isoformat() if inv.revoked_at else None,
+        "revoked_at": iso(inv.revoked_at),
         "state": state(inv),
     }
 

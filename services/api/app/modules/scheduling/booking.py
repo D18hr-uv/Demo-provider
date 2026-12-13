@@ -15,6 +15,7 @@ from app.core.errors import AppError
 from app.modules.crm import service as crm
 from app.modules.crm.models import Contact, Lead
 from app.modules.demos import emails, invites, lifecycle, service
+from app.modules.demos.invites import iso
 from app.modules.demos.models import BookingLink, DemoConfig, DemoSession
 from app.modules.demos.sessions import local_label, new_session
 from app.modules.scheduling import availability
@@ -116,8 +117,8 @@ def booking_out(db: Session, booking: Booking, session: DemoSession, raw: str) -
         "booking_id": str(booking.id),
         "join_url": invites.join_path(raw),
         "session": {
-            "start_at": session.start_at.isoformat(),
-            "end_at": session.end_at.isoformat(),
+            "start_at": iso(session.start_at),
+            "end_at": iso(session.end_at),
             "timezone": booking.attendee_timezone,
             "start_local": local_label(session.start_at, booking.attendee_timezone),
             "status": session.status,
@@ -230,12 +231,12 @@ def reschedule(
     old = session.start_at
     session.start_at, session.end_at = start, start + timedelta(minutes=demo.duration_minutes)
     session.reminder_sent_at = None
-    lifecycle.event(db, session, "session.rescheduled", "visitor", {"from": old.isoformat()})
+    lifecycle.event(db, session, "session.rescheduled", "visitor", {"from": iso(old)})
     emails.queue(db, session, "rescheduled")
     db.flush()
     return {
         "session": {
-            "start_at": session.start_at.isoformat(),
+            "start_at": iso(session.start_at),
             "timezone": booking.attendee_timezone,
             "start_local": local_label(session.start_at, booking.attendee_timezone),
             "status": session.status,
