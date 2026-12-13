@@ -13,7 +13,7 @@ from app.modules.demos import invites, lifecycle, service
 from app.modules.demos.invites import iso
 from app.modules.demos.models import DemoConfig, DemoInvite, DemoParticipant, DemoSession
 from app.modules.demos.schemas import Access
-from app.modules.demos.sessions import ROOM_NOTE, local_label
+from app.modules.demos.sessions import ROOM_NOTE, local_label, published, slot_out
 from app.modules.scheduling.models import Booking
 
 STATUS_TEXT = {
@@ -52,38 +52,38 @@ def _demo(db: Session, session: DemoSession) -> DemoConfig:
 def details(db: Session, token: str) -> dict[str, Any]:
     inv, session = invites.resolve(db, token, need_uses=True)
     demo = _demo(db, session)
-    business = service.business_name(db, demo)
+    snap = published(db, demo, session.demo_version)
+    business = str(snap.get("business_name") or service.business_name(db, demo))
     opens, closes = _window(session)
-    policies = demo.policies_json or {}
+    policies = snap.get("policies") or {}
+    manage = session.mode == "booking" and inv.role == "attendee"
     return {
         "business_name": business,
         "demo": {
-            "name": demo.name,
-            "description": demo.description,
-            "duration_minutes": demo.duration_minutes,
+            "name": snap["name"],
+            "description": snap.get("description") or "",
+            "duration_minutes": snap["duration_minutes"],
         },
         "start_at": iso(session.start_at),
         "end_at": iso(session.end_at),
         "timezone": session.timezone,
         "start_local": local_label(session.start_at, session.timezone),
         "status": session.status,
-        "disclosure": service.disclosure(db, demo),
+        "disclosure": snap["disclosure"],
         "recording": bool(policies.get("recording", False)),
         "transcription": bool(policies.get("transcription", False)),
         "privacy_notice": _privacy(business),
         "role": inv.role,
-        "registration": Access(**demo.access_json).registration,
+        "registration": Access(**snap["access"]).registration,
         "lobby_opens_at": iso(opens),
         "late_join_until": iso(closes),
         "room_mode": session.provider_mode,
-        "can_manage_booking": session.mode == "booking",
-        "reschedule_slots": _reschedule_slots(db, session, demo),
+        "can_manage_booking": manage,
+        "reschedule_slots": _reschedule_slots(db, session, demo) if manage else [],
     }
 
 
-def _reschedule_slots(
-    db: Session, session: DemoSession, demo: DemoConfig
-) -> list[dict[str, str | None]]:
+def _reschedule_slots(db: Session, session: DemoSession, demo: DemoConfig) -> list[dict[str, str]]:
     """For a booked session still ahead: the free times it could move to (in the guest's zone)."""
     from app.modules.scheduling import booking as booking_service
 
@@ -91,10 +91,16 @@ def _reschedule_slots(
         return []
     b = db.scalar(select(Booking).where(Booking.session_id == session.id))
     zone = b.attendee_timezone if b else session.timezone
+    minutes = int((session.end_at - session.start_at).total_seconds() // 60)
     times = booking_service.offered(
-        db, demo, datetime.now(UTC), booking_service.PAGE_DAYS, ignore_session_id=session.id
+        db,
+        demo,
+        datetime.now(UTC),
+        booking_service.PAGE_DAYS,
+        ignore_session_id=session.id,
+        duration=minutes,
     )
-    return [{"start_at": iso(t), "label": local_label(t, zone)} for t in times]
+    return [slot_out(t, zone) for t in times]
 
 
 def _participant(db: Session, participant_token: str | None) -> DemoParticipant | None:
@@ -151,7 +157,8 @@ def join(
     if invites.state(inv, now) != "active":
         raise invites.unavailable()
     demo = _demo(db, session)
-    if Access(**demo.access_json).registration == "name_email" and not email:
+    snap = published(db, demo, session.demo_version)
+    if Access(**snap["access"]).registration == "name_email" and not email:
         raise AppError("EMAIL_REQUIRED", "This session asks for your email to join.", 422)
     _check_window(session, now)
     if inv.role == "attendee":

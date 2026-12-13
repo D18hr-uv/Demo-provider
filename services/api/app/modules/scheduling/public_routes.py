@@ -39,11 +39,18 @@ class RescheduleIn(BaseModel):
     start_at: AwareDatetime
 
 
+def _client(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
 @router.get("/public/book/{key}")
 def booking_page(
-    key: str, db: DbDep, tz: Annotated[str | None, Query(max_length=64)] = None
+    key: str,
+    db: DbDep,
+    request: Request,
+    tz: Annotated[str | None, Query(max_length=64)] = None,
 ) -> dict[str, Any]:
-    ratelimit.hit(f"book-page:{key}", 60, 60)
+    ratelimit.hit(f"book-page:{key}:{_client(request)}", 60, 60)
     return ok(booking.page(db, key, booking.valid_zone(tz)))
 
 
@@ -61,7 +68,7 @@ def book(
         raise AppError(
             "IDEMPOTENCY_KEY_REQUIRED", "Send an Idempotency-Key header with each booking.", 422
         )
-    ratelimit.hit(f"book:{key}", 30, 60)
+    ratelimit.hit(f"book:{key}:{_client(request)}", 20, 3600)
     out, created = booking.book(
         db, key, idem, body.start_at, body.name, str(body.email), body.timezone
     )

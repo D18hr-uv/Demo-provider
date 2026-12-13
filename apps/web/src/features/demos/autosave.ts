@@ -1,0 +1,50 @@
+export type AutosaveState = "idle" | "saving" | "saved" | "error";
+
+/**
+ * Debounced autosave that keeps at most one save in flight. An edit made while a save is
+ * running is sent after it finishes (with whatever revision that save returned), so no
+ * keystroke is dropped and a save never races our own previous one.
+ */
+export function createAutosave<T>(
+  send: (value: T) => Promise<boolean>,
+  delayMs: number,
+  onState: (state: AutosaveState) => void,
+) {
+  let latest: T | undefined;
+  let seq = 0;
+  let savedSeq = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running = false;
+
+  function schedule() {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(run, delayMs);
+  }
+
+  async function run() {
+    timer = undefined;
+    if (running || seq === savedSeq || latest === undefined) return;
+    running = true;
+    const mine = seq;
+    onState("saving");
+    const ok = await send(latest);
+    running = false;
+    if (!ok) {
+      onState("error");
+      return;
+    }
+    savedSeq = Math.max(savedSeq, mine);
+    if (seq !== savedSeq) schedule();
+    else onState("saved");
+  }
+
+  return {
+    change(value: T) {
+      latest = value;
+      seq += 1;
+      schedule();
+    },
+    pending: () => seq !== savedSeq,
+    cancel: () => timer && clearTimeout(timer),
+  };
+}

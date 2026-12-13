@@ -11,6 +11,7 @@ import {
   utcText,
   zonedToIso,
 } from "./format";
+import { groupSlots } from "./format";
 
 describe("demo format helpers", () => {
   it("shows publish state with the version", () => {
@@ -52,5 +53,17 @@ describe("demo format helpers", () => {
     expect(canScheduleDemos("sales_member")).toBe(true);
     expect(canScheduleDemos("analyst")).toBe(false);
     expect(canManageAvailability("sales_manager")).toBe(false);
+  });
+});
+
+describe("groupSlots", () => {
+  it("groups times under their day and keeps the readable time", () => {
+    const g = groupSlots([
+      { start_at: "a", label: "", day_label: "Mon 22 Mar", time_label: "09:00 GMT" },
+      { start_at: "b", label: "", day_label: "Mon 22 Mar", time_label: "09:30 GMT" },
+      { start_at: "c", label: "", day_label: "Tue 23 Mar", time_label: "09:00 GMT" },
+    ]);
+    expect(g.map(([d]) => d)).toEqual(["Mon 22 Mar", "Tue 23 Mar"]);
+    expect(g[0][1].map((s) => s.time_label)).toEqual(["09:00 GMT", "09:30 GMT"]);
   });
 });

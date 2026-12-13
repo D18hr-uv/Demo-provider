@@ -90,6 +90,7 @@ test("publish a demo, book it from another browser, email in Mailpit, guest sees
   await gp.goto(bookingUrl!);
   await expect(gp.getByTestId("ai-disclosure")).toContainText("AI assistant");
   await expect(gp.getByText("Times are shown in your timezone (America/New_York).")).toBeVisible();
+  await expect(gp.getByRole("radio").first()).toHaveText(/^\d\d:\d\d E[SD]T$/);
   await gp.getByRole("radio").first().click();
   const email = `guest-${id}@visitor.example.com`;
   await field(gp, "Your name").fill("Ana Silva");

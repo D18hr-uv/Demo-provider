@@ -20,6 +20,7 @@ import {
 } from "./format";
 import { LinksPanel } from "./LinksPanel";
 import { PreviewPanel } from "./PreviewPanel";
+import { createAutosave } from "./autosave";
 import type { Demo } from "./types";
 
 type Draft = Pick<
@@ -112,34 +113,49 @@ export function DemoEditor() {
     setDemo(d);
   }, []);
 
+  const target = useRef({ id, tenantId: activeTenantId });
   useEffect(() => {
-    if (!dirty || !draft || !editable) return;
-    const timer = setTimeout(async () => {
-      setSave("saving");
-      const r = await apiRequest<Demo>("PATCH", `/api/v1/demos/${id}`, {
-        tenantId: activeTenantId,
-        body: { revision: revision.current, ...draft },
-      });
-      if (!r.ok) {
-        setSave("error");
-        setSaveError(
-          r.error.code === "STALE_REVISION"
-            ? "someone else saved a newer version. Reload the page."
-            : r.error.message,
-        );
-        return;
-      }
-      setDirty(false);
-      setSave("saved");
-      setSaveError(null);
-      applied(r.data);
-    }, 800);
-    return () => clearTimeout(timer);
-  }, [dirty, draft, editable, id, activeTenantId, applied]);
+    target.current = { id, tenantId: activeTenantId };
+  }, [id, activeTenantId]);
+
+  const saver = useRef<ReturnType<typeof createAutosave<Draft>> | null>(null);
+  useEffect(() => {
+    const s = createAutosave<Draft>(
+      async (value) => {
+        const r = await apiRequest<Demo>("PATCH", `/api/v1/demos/${target.current.id}`, {
+          tenantId: target.current.tenantId,
+          body: { revision: revision.current, ...value },
+        });
+        if (!r.ok) {
+          setSaveError(
+            r.error.code === "STALE_REVISION"
+              ? "someone else saved a newer version. Reload the page."
+              : r.error.message,
+          );
+          return false;
+        }
+        setSaveError(null);
+        applied(r.data);
+        return true;
+      },
+      800,
+      (state) => {
+        setSave(state);
+        setDirty(s.pending());
+      },
+    );
+    saver.current = s;
+    return () => {
+      s.cancel();
+    };
+  }, [applied]);
 
   function set<K extends keyof Draft>(key: K, value: Draft[K]) {
-    setDraft((d) => (d ? { ...d, [key]: value } : d));
+    if (!draft || !editable) return;
+    const next = { ...draft, [key]: value };
+    setDraft(next);
     setDirty(true);
+    saver.current?.change(next);
   }
 
   async function publish() {

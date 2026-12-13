@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import ui from "@/components/ui/ui.module.css";
 import { apiRequest } from "@/lib/api/client";
-import { utcText } from "./format";
+import { groupSlots, utcText } from "./format";
 import type { BookingPage as Page, BookingResult } from "./types";
 
 function visitorZone(): string {
@@ -96,12 +96,6 @@ export function BookingPage() {
       </main>
     );
 
-  const byDay = new Map<string, Page["slots"]>();
-  for (const s of page.slots) {
-    const day = s.label.split(",")[0];
-    byDay.set(day, [...(byDay.get(day) ?? []), s]);
-  }
-
   return (
     <main className={`${ui.page} ${ui.narrow} ${ui.stack}`}>
       <p className={ui.hint}>{page.business_name}</p>
@@ -119,7 +113,7 @@ export function BookingPage() {
       <p className={ui.hint}>Times are shown in your timezone ({page.timezone}).</p>
       {page.slots.length === 0 && <p className={ui.muted}>No free times in the next two weeks.</p>}
       <div className={ui.stack} role="radiogroup" aria-label="Free times">
-        {[...byDay.entries()].map(([day, slots]) => (
+        {groupSlots(page.slots).map(([day, slots]) => (
           <div key={day}>
             <strong>{day}</strong>
             <div className={ui.row}>
@@ -133,7 +127,7 @@ export function BookingPage() {
                   title={utcText(s.start_at)}
                   onClick={() => setChosen(s.start_at)}
                 >
-                  {s.label.split(", ")[1]?.split(" ")[1] ?? s.label}
+                  {s.time_label}
                 </button>
               ))}
             </div>

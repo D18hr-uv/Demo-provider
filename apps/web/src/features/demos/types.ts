@@ -1,3 +1,4 @@
+import type { SlotView } from "./format";
 export type DemoType =
   "software" | "api_sandbox" | "media" | "product_media" | "education" | "services";
 export type StepKind = "welcome" | "discovery" | "section" | "qa" | "closing";
@@ -170,7 +171,7 @@ export type BookingPage = {
   privacy_notice: string;
   recording: boolean;
   timezone: string;
-  slots: { start_at: string; label: string }[];
+  slots: SlotView[];
 };
 
 export type BookingResult = {
@@ -203,7 +204,7 @@ export type InviteDetails = {
   late_join_until: string;
   room_mode: string;
   can_manage_booking: boolean;
-  reschedule_slots: { start_at: string; label: string }[];
+  reschedule_slots: SlotView[];
 };
 
 export type Lobby = {

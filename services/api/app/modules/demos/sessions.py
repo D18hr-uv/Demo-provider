@@ -19,6 +19,7 @@ from app.modules.demos.models import (
     DemoInvite,
     DemoParticipant,
     DemoSession,
+    DemoVersion,
 )
 from app.modules.demos.schemas import Access
 from app.modules.scheduling import availability
@@ -50,9 +51,10 @@ def new_session(
     now = now or datetime.now(UTC)
     if start < now + timedelta(minutes=5):
         raise AppError("START_IN_PAST", "Choose a start time at least 5 minutes from now.", 422)
-    end = start + timedelta(minutes=demo.duration_minutes)
+    snap = published(db, demo)
+    end = start + timedelta(minutes=int(snap["duration_minutes"]))
     availability.reserve(db, demo.tenant_id, start, end)
-    access = Access(**demo.access_json)
+    access = Access(**snap["access"])
     assert demo.current_version is not None
     session = DemoSession(
         tenant_id=demo.tenant_id,
@@ -87,7 +89,7 @@ def schedule_shared(
     expires_at: datetime | None,
 ) -> tuple[DemoSession, str]:
     demo = require_published(db, tenant_id, demo_id)
-    cap = capacity or Access(**demo.access_json).capacity
+    cap = capacity or Access(**published(db, demo)["access"]).capacity
     session = new_session(db, demo, "shared", start, tz, cap, user_id)
     expiry = expires_at or session.end_at
     if expiry <= datetime.now(UTC):
@@ -188,6 +190,30 @@ def booking_link_out(link: BookingLink | None) -> dict[str, Any] | None:
         "url": f"/book/{link.link_key}",
         "active": link.revoked_at is None,
         "created_at": iso(link.created_at),
+    }
+
+
+def published(db: Session, demo: DemoConfig, version: int | None = None) -> dict[str, Any]:
+    """The immutable snapshot guests see: the given version, else the current one. Drafts never
+    reach public pages or new sessions."""
+    v = version or demo.current_version
+    snap = db.scalar(
+        select(DemoVersion.snapshot_json).where(
+            DemoVersion.demo_config_id == demo.id, DemoVersion.version == v
+        )
+    )
+    if snap is None:
+        raise AppError("DEMO_NOT_PUBLISHED", "Publish this demo before scheduling it.", 422)
+    return dict(snap)
+
+
+def slot_out(at: datetime, tz: str) -> dict[str, str]:
+    local = at.astimezone(ZoneInfo(tz))
+    return {
+        "start_at": iso(at) or "",
+        "label": local_label(at, tz),
+        "day_label": local.strftime("%a %d %b"),
+        "time_label": local.strftime("%H:%M ") + (local.tzname() or tz),
     }
 
 

@@ -56,25 +56,37 @@ def message_id(notification_id: uuid.UUID) -> str:
     return f"<{notification_id}@{get_settings().mail_domain}>"
 
 
+def _published_name(db: Session, session: DemoSession, demo: DemoConfig) -> str:
+    from app.modules.demos.sessions import published
+
+    return str(published(db, demo, session.demo_version)["name"])
+
+
 def _body(
     db: Session, n: DemoNotification, session: DemoSession, demo: DemoConfig, link: str | None
 ) -> str:
-    from app.modules.demos.sessions import local_label
+    from app.modules.demos.sessions import local_label, published
 
+    snap = published(db, demo, session.demo_version)
+    name = snap["name"]
     when = local_label(session.start_at, n.to_timezone)
     utc = session.start_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
-    business = service.business_name(db, demo)
+    business = str(snap.get("business_name") or service.business_name(db, demo))
     lines = {
-        "confirm": f'Your demo "{demo.name}" with {business} is booked for {when} ({utc}).',
-        "reminder": f'Your demo "{demo.name}" with {business} starts at {when} ({utc}).',
-        "rescheduled": f'Your demo "{demo.name}" with {business} now starts at {when} ({utc}).',
-        "cancelled": f'Your demo "{demo.name}" with {business} on {when} was cancelled.',
+        "confirm": f'Your demo "{name}" with {business} is booked for {when} ({utc}).',
+        "reminder": f'Your demo "{name}" with {business} starts at {when} ({utc}).',
+        "rescheduled": f'Your demo "{name}" with {business} now starts at {when} ({utc}).',
+        "cancelled": f'Your demo "{name}" with {business} on {when} was cancelled.',
     }
     parts = [lines[n.kind]]
     if link:
         parts.append(f"Join here: {link}")
         parts.append("Use the same link to change the time or cancel.")
-        parts.append(f"About your host: {service.disclosure(db, demo)} Recording is off.")
+        recording = (snap.get("policies") or {}).get("recording", False)
+        parts.append(
+            f"About your host: {snap['disclosure']} "
+            + ("This session is recorded." if recording else "Recording is off.")
+        )
     return "\n\n".join(parts)
 
 
@@ -135,7 +147,7 @@ def dispatch(
         outbound = OutboundMessage(
             channel="email",
             to=n.to_address,
-            subject=SUBJECTS[n.kind].format(demo=demo.name),
+            subject=SUBJECTS[n.kind].format(demo=_published_name(db, session, demo)),
             body=_body(db, n, session, demo, link),
             message_id=mid,
             from_name=service.business_name(db, demo),

@@ -16,14 +16,16 @@ from app.modules.crm import service as crm
 from app.modules.crm.models import Contact, Lead
 from app.modules.demos import emails, invites, lifecycle, service
 from app.modules.demos.invites import iso
-from app.modules.demos.models import BookingLink, DemoConfig, DemoSession
-from app.modules.demos.sessions import local_label, new_session
+from app.modules.demos.models import BookingLink, DemoConfig, DemoInvite, DemoSession
+from app.modules.demos.sessions import local_label, new_session, published, slot_out
 from app.modules.scheduling import availability
 from app.modules.scheduling.models import Booking
 from app.modules.scheduling.slots import free_slots
 
 PAGE_DAYS = 14
-BOOKINGS_PER_HOUR = 10
+# A ceiling per link; per-visitor limits are applied by IP in the route and by email here.
+BOOKINGS_PER_HOUR = 60
+OPEN_BOOKINGS_PER_EMAIL = 3
 
 
 def privacy_notice(business: str) -> str:
@@ -50,7 +52,10 @@ def offered(
     days: int | None = None,
     ignore_session_id: uuid.UUID | None = None,
     include_busy: bool = True,
+    duration: int | None = None,
 ) -> list[datetime]:
+    """Free start times for this demo's published length (or ``duration`` for a session)."""
+    minutes = duration or int(published(db, demo)["duration_minutes"])
     spec = availability.spec_for(db, demo.tenant_id)
     horizon = now + timedelta(days=spec.booking_window_days + 1)
     busy = (
@@ -58,7 +63,7 @@ def offered(
         if include_busy
         else []
     )
-    return free_slots(spec, demo.duration_minutes, busy, now, days)
+    return free_slots(spec, minutes, busy, now, days)
 
 
 def page(db: Session, key: str, tz: str | None, now: datetime | None = None) -> dict[str, Any]:
@@ -66,23 +71,21 @@ def page(db: Session, key: str, tz: str | None, now: datetime | None = None) -> 
     link, demo = resolve_link(db, key)
     spec = availability.spec_for(db, demo.tenant_id)
     zone = tz or spec.timezone
-    business = service.business_name(db, demo)
+    snap = published(db, demo)
+    business = str(snap.get("business_name") or service.business_name(db, demo))
     return {
         "business_name": business,
         "demo": {
-            "name": demo.name,
-            "description": demo.description,
-            "objective": demo.objective,
-            "duration_minutes": demo.duration_minutes,
+            "name": snap["name"],
+            "description": snap.get("description") or "",
+            "objective": snap.get("objective") or "",
+            "duration_minutes": snap["duration_minutes"],
         },
-        "disclosure": service.disclosure(db, demo),
+        "disclosure": snap["disclosure"],
         "privacy_notice": privacy_notice(business),
-        "recording": bool((demo.policies_json or {}).get("recording", False)),
+        "recording": bool((snap.get("policies") or {}).get("recording", False)),
         "timezone": zone,
-        "slots": [
-            {"start_at": s.isoformat(), "label": local_label(s, zone)}
-            for s in offered(db, demo, now, PAGE_DAYS)
-        ],
+        "slots": [slot_out(s, zone) for s in offered(db, demo, now, PAGE_DAYS)],
     }
 
 
@@ -96,10 +99,11 @@ def check_offered(
     start: datetime,
     now: datetime,
     ignore_session_id: uuid.UUID | None = None,
+    duration: int | None = None,
 ) -> None:
-    if start in set(offered(db, demo, now, ignore_session_id=ignore_session_id)):
+    if start in set(offered(db, demo, now, ignore_session_id=ignore_session_id, duration=duration)):
         return
-    if start in set(offered(db, demo, now, include_busy=False)):
+    if start in set(offered(db, demo, now, include_busy=False, duration=duration)):
         raise AppError("SLOT_TAKEN", "That time was just taken. Please choose another time.", 409)
     raise AppError(
         "SLOT_NOT_OFFERED", "That time is not available. Please pick one of the times shown.", 422
@@ -172,6 +176,24 @@ def book(
     )
     if (recent or 0) >= BOOKINGS_PER_HOUR:
         raise AppError("RATE_LIMITED", "Too many bookings right now. Please try later.", 429)
+    open_for_email = db.scalar(
+        select(func.count())
+        .select_from(Booking)
+        .join(DemoSession, DemoSession.id == Booking.session_id)
+        .where(
+            Booking.tenant_id == demo.tenant_id,
+            Booking.attendee_email == email.lower(),
+            Booking.status == "confirmed",
+            DemoSession.end_at > now,
+        )
+    )
+    if (open_for_email or 0) >= OPEN_BOOKINGS_PER_EMAIL:
+        raise AppError(
+            "TOO_MANY_BOOKINGS",
+            "You already have several upcoming demos booked. Use one of your booking links to "
+            "change a time instead.",
+            409,
+        )
     start = start.astimezone(UTC)
     check_offered(db, demo, start, now)
     session = new_session(db, demo, "booking", start, tz, 1, None, now)
@@ -208,10 +230,11 @@ def book(
 
 
 def _booking_session(db: Session, token: str) -> tuple[Booking, DemoSession, DemoConfig]:
-    _, session = invites.resolve(db, token, lock=True)
+    inv, session = invites.resolve(db, token, lock=True)
     booking = db.scalar(select(Booking).where(Booking.session_id == session.id))
     demo = db.get(DemoConfig, session.demo_config_id)
-    if booking is None or demo is None or booking.status != "confirmed":
+    # Only the guest's own (attendee) link manages a booking; observer/co-host links cannot.
+    if booking is None or demo is None or booking.status != "confirmed" or inv.role != "attendee":
         raise invites.unavailable()
     if session.status != "scheduled":
         raise AppError("TOO_LATE", "This demo is about to start and can no longer be changed.", 409)
@@ -224,13 +247,20 @@ def reschedule(
     now = now or datetime.now(UTC)
     booking, session, demo = _booking_session(db, token)
     start = start.astimezone(UTC)
-    check_offered(db, demo, start, now, session.id)
-    availability.reserve(
-        db, session.tenant_id, start, start + timedelta(minutes=demo.duration_minutes), session.id
-    )
+    length = session.end_at - session.start_at
+    minutes = int(length.total_seconds() // 60)
+    check_offered(db, demo, start, now, session.id, duration=minutes)
+    availability.reserve(db, session.tenant_id, start, start + length, session.id)
     old = session.start_at
-    session.start_at, session.end_at = start, start + timedelta(minutes=demo.duration_minutes)
+    session.start_at, session.end_at = start, start + length
     session.reminder_sent_at = None
+    # The guest keeps using the links already sent: they now live until the new end.
+    for inv in db.scalars(
+        select(DemoInvite).where(
+            DemoInvite.session_id == session.id, DemoInvite.revoked_at.is_(None)
+        )
+    ):
+        inv.expires_at = max(inv.expires_at, session.end_at + timedelta(minutes=60))
     lifecycle.event(db, session, "session.rescheduled", "visitor", {"from": iso(old)})
     emails.queue(db, session, "rescheduled")
     db.flush()

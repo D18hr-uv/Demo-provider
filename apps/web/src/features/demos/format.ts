@@ -129,3 +129,12 @@ export function sizeText(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+export type SlotView = { start_at: string; label: string; day_label: string; time_label: string };
+
+/** Booking-page slots grouped by local day, in order. */
+export function groupSlots(slots: SlotView[]): [string, SlotView[]][] {
+  const days = new Map<string, SlotView[]>();
+  for (const s of slots) days.set(s.day_label, [...(days.get(s.day_label) ?? []), s]);
+  return [...days.entries()];
+}
