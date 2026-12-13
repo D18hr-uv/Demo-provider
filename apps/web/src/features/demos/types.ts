@@ -203,6 +203,7 @@ export type InviteDetails = {
   late_join_until: string;
   room_mode: string;
   can_manage_booking: boolean;
+  reschedule_slots: { start_at: string; label: string }[];
 };
 
 export type Lobby = {

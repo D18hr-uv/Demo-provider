@@ -177,3 +177,14 @@ def test_known_contact_gets_timeline_entry(api, clean_db: Engine) -> None:  # ty
     assert book(visitor, key, slot, email=email).status_code == 201
     tl = s["c"].get(f"/api/v1/leads/{s['lead']['id']}/timeline", headers=s["h"]).json()["data"]
     assert any(a["activity_type"] == "demo.booked" for a in tl)
+
+
+def test_booked_invite_offers_reschedule_times(api) -> None:  # type: ignore[no-untyped-def]
+    s, key, visitor = _ready(api)
+    slots = _slots(visitor, key)["slots"]
+    token = book(visitor, key, slots[0]["start_at"]).json()["data"]["join_url"].rsplit("/", 1)[1]
+    d = visitor.get(f"/api/v1/public/demo-invites/{token}").json()["data"]
+    assert d["can_manage_booking"] is True
+    times = [x["start_at"] for x in d["reschedule_slots"]]
+    assert slots[0]["start_at"] in times  # its own time stays available to itself
+    assert d["reschedule_slots"][0]["label"].endswith(("WET", "WEST"))

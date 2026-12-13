@@ -77,7 +77,24 @@ def details(db: Session, token: str) -> dict[str, Any]:
         "late_join_until": iso(closes),
         "room_mode": session.provider_mode,
         "can_manage_booking": session.mode == "booking",
+        "reschedule_slots": _reschedule_slots(db, session, demo),
     }
+
+
+def _reschedule_slots(
+    db: Session, session: DemoSession, demo: DemoConfig
+) -> list[dict[str, str | None]]:
+    """For a booked session still ahead: the free times it could move to (in the guest's zone)."""
+    from app.modules.scheduling import booking as booking_service
+
+    if session.mode != "booking" or session.status != "scheduled":
+        return []
+    b = db.scalar(select(Booking).where(Booking.session_id == session.id))
+    zone = b.attendee_timezone if b else session.timezone
+    times = booking_service.offered(
+        db, demo, datetime.now(UTC), booking_service.PAGE_DAYS, ignore_session_id=session.id
+    )
+    return [{"start_at": iso(t), "label": local_label(t, zone)} for t in times]
 
 
 def _participant(db: Session, participant_token: str | None) -> DemoParticipant | None:
