@@ -100,3 +100,35 @@ def revoke(db: Session, tenant_id: uuid.UUID, invite_id: uuid.UUID) -> DemoInvit
             event(db, session, "invite.revoked", "staff", {"invite_id": str(inv.id)})
     db.flush()
     return inv
+
+
+def unavailable() -> Exception:
+    """The one answer for every unusable token: unknown, expired, revoked, used up, ended."""
+    from app.core.errors import AppError
+
+    return AppError(
+        "INVITE_UNAVAILABLE",
+        "This link is not valid any more. Ask the person who sent it for a new one.",
+        404,
+    )
+
+
+def resolve(
+    db: Session, token: str, lock: bool = False, need_uses: bool = False
+) -> tuple[DemoInvite, DemoSession]:
+    from app.modules.demos.models import TERMINAL_SESSION
+
+    q = select(DemoInvite).where(DemoInvite.token_hash == hash_token(token))
+    inv = db.scalar(q.with_for_update() if lock else q)
+    if inv is None:
+        raise unavailable()
+    s = state(inv)
+    if s in ("revoked", "expired") or (need_uses and s == "used_up"):
+        raise unavailable()
+    sq = select(DemoSession).where(
+        DemoSession.id == inv.session_id, DemoSession.tenant_id == inv.tenant_id
+    )
+    session = db.scalar(sq.with_for_update() if lock else sq)
+    if session is None or session.status in TERMINAL_SESSION:
+        raise unavailable()
+    return inv, session

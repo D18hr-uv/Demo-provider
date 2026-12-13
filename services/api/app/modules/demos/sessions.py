@@ -116,6 +116,9 @@ def cancel_session(
     booking = db.scalar(select(Booking).where(Booking.session_id == session.id))
     if booking is not None:
         booking.status = "cancelled"
+        from app.modules.demos import emails
+
+        emails.queue(db, session, "cancelled")
     db.flush()
     return session
 

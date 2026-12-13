@@ -85,16 +85,21 @@ def save_schedule(
 
 
 def busy(
-    db: Session, tenant_id: uuid.UUID, start: datetime, end: datetime
+    db: Session,
+    tenant_id: uuid.UUID,
+    start: datetime,
+    end: datetime,
+    ignore_session_id: uuid.UUID | None = None,
 ) -> list[tuple[datetime, datetime]]:
-    rows = db.execute(
-        select(DemoSession.start_at, DemoSession.end_at).where(
-            DemoSession.tenant_id == tenant_id,
-            DemoSession.status.not_in(TERMINAL_SESSION),
-            DemoSession.start_at < end,
-            DemoSession.end_at > start,
-        )
-    ).all()
+    q = select(DemoSession.start_at, DemoSession.end_at).where(
+        DemoSession.tenant_id == tenant_id,
+        DemoSession.status.not_in(TERMINAL_SESSION),
+        DemoSession.start_at < end,
+        DemoSession.end_at > start,
+    )
+    if ignore_session_id is not None:
+        q = q.where(DemoSession.id != ignore_session_id)
+    rows = db.execute(q).all()
     return [(r[0], r[1]) for r in rows]
 
 

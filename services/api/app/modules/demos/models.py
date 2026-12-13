@@ -297,3 +297,30 @@ class DemoEvent(IdMixin, Base):
     data_redacted: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
+
+
+NOTIFICATION_KINDS = ("confirm", "reminder", "rescheduled", "cancelled")
+NOTIFICATION_STATUSES = ("queued", "submitting", "sent", "skipped", "failed")
+
+
+class DemoNotification(IdMixin, Base):
+    """An email about a booked session (sent to Mailpit, LOCAL). The join link inside it is
+    minted at send time, so no raw token is ever stored."""
+
+    __tablename__ = "demo_notifications"
+    __table_args__ = (
+        _session_fk("demo_notifications"),
+        CheckConstraint(_in("kind", NOTIFICATION_KINDS), name="kind_valid"),
+        CheckConstraint(_in("status", NOTIFICATION_STATUSES), name="status_valid"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = _tenant()
+    session_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    to_address: Mapped[str] = mapped_column(Text, nullable=False)
+    to_timezone: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="queued")
+    provider_ref: Mapped[str | None] = mapped_column(Text)
+    skip_reason: Mapped[str | None] = mapped_column(Text)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created()

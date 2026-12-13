@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     mail_domain: str = "aisw.local"
     reply_domain: str = "replies.aisw.local"
     webhook_secret: str = "local-dev-webhook-secret"
+    public_web_url: str = "http://localhost:3000"
 
     @field_validator("database_url")
     @classmethod
