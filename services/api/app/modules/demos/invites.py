@@ -1,0 +1,102 @@
+"""P8-05 invite tokens: random bearer tokens shown once; only their sha256 is stored."""
+
+import hashlib
+import secrets
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.errors import not_found
+from app.modules.demos.models import DemoInvite, DemoSession
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def new_token() -> tuple[str, str]:
+    raw = secrets.token_urlsafe(24)
+    return raw, hash_token(raw)
+
+
+def join_path(token: str) -> str:
+    return f"/join/{token}"
+
+
+def create_invite(
+    db: Session,
+    session: DemoSession,
+    role: str,
+    label: str,
+    max_uses: int,
+    expires_at: datetime,
+) -> tuple[DemoInvite, str]:
+    raw, digest = new_token()
+    inv = DemoInvite(
+        tenant_id=session.tenant_id,
+        session_id=session.id,
+        token_hash=digest,
+        role=role,
+        label=label,
+        max_uses=max_uses,
+        expires_at=expires_at,
+    )
+    db.add(inv)
+    db.flush()
+    return inv, raw
+
+
+def state(inv: DemoInvite, now: datetime | None = None) -> str:
+    now = now or datetime.now(UTC)
+    if inv.revoked_at is not None:
+        return "revoked"
+    if inv.expires_at <= now:
+        return "expired"
+    if inv.use_count >= inv.max_uses:
+        return "used_up"
+    return "active"
+
+
+def invite_out(inv: DemoInvite) -> dict[str, Any]:
+    return {
+        "id": str(inv.id),
+        "role": inv.role,
+        "label": inv.label,
+        "expires_at": inv.expires_at.isoformat(),
+        "max_uses": inv.max_uses,
+        "use_count": inv.use_count,
+        "revoked_at": inv.revoked_at.isoformat() if inv.revoked_at else None,
+        "state": state(inv),
+    }
+
+
+def revoke_all(db: Session, session: DemoSession, now: datetime | None = None) -> None:
+    for inv in db.scalars(
+        select(DemoInvite).where(
+            DemoInvite.session_id == session.id, DemoInvite.revoked_at.is_(None)
+        )
+    ):
+        inv.revoked_at = now or datetime.now(UTC)
+    db.flush()
+
+
+def revoke(db: Session, tenant_id: uuid.UUID, invite_id: uuid.UUID) -> DemoInvite:
+    inv = db.scalar(
+        select(DemoInvite)
+        .where(DemoInvite.id == invite_id, DemoInvite.tenant_id == tenant_id)
+        .with_for_update()
+    )
+    if inv is None:
+        raise not_found()
+    if inv.revoked_at is None:
+        inv.revoked_at = datetime.now(UTC)
+        session = db.get(DemoSession, inv.session_id)
+        if session is not None:
+            from app.modules.demos.lifecycle import event
+
+            event(db, session, "invite.revoked", "staff", {"invite_id": str(inv.id)})
+    db.flush()
+    return inv

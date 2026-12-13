@@ -9,6 +9,7 @@ from app.modules.conversations.chat_routes import router as chat_router
 from app.modules.conversations.routes import router as conversations_router
 from app.modules.crm.routes import router as crm_router
 from app.modules.demos.routes import router as demos_router
+from app.modules.demos.session_routes import router as demo_sessions_router
 from app.modules.governance.routes import router as governance_router
 from app.modules.identity.routes import router as identity_router
 from app.modules.knowledge.routes import router as knowledge_router
@@ -37,4 +38,5 @@ api_router.include_router(orchestration_router)
 api_router.include_router(conversations_router)
 api_router.include_router(chat_router)
 api_router.include_router(demos_router)
+api_router.include_router(demo_sessions_router)
 api_router.include_router(scheduling_router)

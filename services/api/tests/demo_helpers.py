@@ -54,3 +54,15 @@ def upload_asset(s: dict[str, Any], demo_id: str, data: bytes = PNG, name: str =
         headers=s["h"],
         files={"file": (name, data, "application/octet-stream")},
     )
+
+
+def published_demo(s: dict[str, Any], **kw: Any) -> dict[str, Any]:
+    d = create_demo(s, **kw)
+    r = s["c"].post(f"/api/v1/demos/{d['id']}/publish", headers=s["h"])
+    assert r.status_code == 200, r.text
+    return r.json()["data"]  # type: ignore[no-any-return]
+
+
+def schedule(s: dict[str, Any], demo: dict[str, Any], start: str, **kw: Any) -> Any:
+    body = {"start_at": start, "timezone": "Europe/London", **kw}
+    return s["c"].post(f"/api/v1/demos/{demo['id']}/sessions", headers=s["h"], json=body)
