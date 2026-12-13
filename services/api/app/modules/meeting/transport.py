@@ -6,12 +6,14 @@ from collections.abc import Callable
 from typing import Any, Protocol
 
 DataHandler = Callable[[str, str, str, dict[str, Any]], None]  # identity, name, topic, payload
+JoinHandler = Callable[[str, str], None]  # identity, name
 
 
 class RoomClient(Protocol):
     async def connect(self, url: str, token: str) -> None: ...
     async def publish(self, topic: str, payload: dict[str, Any]) -> None: ...
     def on_data(self, handler: DataHandler) -> None: ...
+    def on_join(self, handler: JoinHandler) -> None: ...
     async def disconnect(self) -> None: ...
 
 
@@ -23,6 +25,7 @@ class FakeRoom:
         self.connected = False
         self.fail_connects = fail_connects
         self._handler: DataHandler | None = None
+        self._join: JoinHandler | None = None
 
     async def connect(self, url: str, token: str) -> None:
         if self.fail_connects > 0:
@@ -35,6 +38,13 @@ class FakeRoom:
 
     def on_data(self, handler: DataHandler) -> None:
         self._handler = handler
+
+    def on_join(self, handler: JoinHandler) -> None:
+        self._join = handler
+
+    def join(self, identity: str, name: str) -> None:
+        assert self._join is not None
+        self._join(identity, name)
 
     def receive(self, identity: str, name: str, topic: str, payload: dict[str, Any]) -> None:
         assert self._handler is not None

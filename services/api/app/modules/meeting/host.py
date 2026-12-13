@@ -111,7 +111,9 @@ class HostEngine:
         self.last_step_at: datetime | None = None
         self.snap: dict[str, Any] = {}
         self.host_name = "AI host"
+        self.greet: deque[str] = deque(maxlen=MAX_QUEUE)
         self.room.on_data(self._on_data)
+        self.room.on_join(self._on_join)
 
     # --- inbound -----------------------------------------------------------------------------
     def _on_data(self, identity: str, name: str, topic: str, payload: dict[str, Any]) -> None:
@@ -120,6 +122,10 @@ class HostEngine:
         text = str(payload.get("text", "")).strip()[:MAX_QUESTION]
         if text:
             self.questions.append((identity, name[:60], text))
+
+    def _on_join(self, identity: str, name: str) -> None:
+        if identity != HOST_IDENTITY:
+            self.greet.append(name[:60] or "there")
 
     # --- lifecycle ---------------------------------------------------------------------------
     def token(self) -> str:
@@ -183,6 +189,10 @@ class HostEngine:
             if session.status == "waiting" and now >= session.start_at and self._attendees(db):
                 lifecycle.claim(db, session.id, "waiting", "live", now=now)
         await self._disclose()
+        while self.greet:
+            if not await self._welcome(self.greet[0]):
+                break
+            self.greet.popleft()
         await self._next_step(now)
         while self.questions:
             await self._answer(*self.questions[0])
@@ -218,6 +228,37 @@ class HostEngine:
             pass
         return False
 
+    async def _welcome(self, name: str) -> bool:
+        """Data messages are not stored, so a newcomer gets the AI notice and the current step."""
+        said = await self._say(
+            "chat",
+            {"kind": "disclosure", "text": f"Welcome, {name}. {self.snap['disclosure']}"},
+            "host.greeted",
+            data={},
+        )
+        with Session(self.db_engine) as db:
+            current = db.scalar(
+                select(DemoSession.current_step).where(DemoSession.id == self.session_id)
+            )
+        steps = self.snap.get("steps", [])
+        if said and current is not None and 0 <= current < len(steps):
+            await self._say("stage", self._stage(current), "step.reshown", data={"index": current})
+        return said
+
+    def _stage(self, index: int) -> dict[str, Any]:
+        steps = self.snap.get("steps", [])
+        st = steps[index]
+        cfg = st.get("config") or {}
+        return {
+            "index": index,
+            "total": len(steps),
+            "kind": st["kind"],
+            "title": st["title"],
+            "text": cfg.get("text") or cfg.get("prompt") or "",
+            "asset_id": cfg.get("asset_id"),
+            "url": cfg.get("url"),
+        }
+
     async def _next_step(self, now: datetime) -> None:
         steps = self.snap.get("steps", [])
         with Session(self.db_engine) as db:
@@ -229,18 +270,7 @@ class HostEngine:
             return
         if self.last_step_at and now - self.last_step_at < timedelta(seconds=self.step_seconds):
             return
-        st = steps[nxt]
-        cfg = st.get("config") or {}
-        payload = {
-            "index": nxt,
-            "total": len(steps),
-            "kind": st["kind"],
-            "title": st["title"],
-            "text": cfg.get("text") or cfg.get("prompt") or "",
-            "asset_id": cfg.get("asset_id"),
-            "url": cfg.get("url"),
-        }
-        if await self._say("stage", payload, "step.shown", step=nxt):
+        if await self._say("stage", self._stage(nxt), "step.shown", step=nxt):
             self.last_step_at = now
 
     async def _answer(self, identity: str, name: str, text: str) -> None:

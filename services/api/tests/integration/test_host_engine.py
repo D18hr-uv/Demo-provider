@@ -202,3 +202,22 @@ def test_rejoin_after_lost_worker_is_recorded_once(api, clean_db: Engine, sim) -
 
 def _unused(x: Any) -> None:
     _ = x
+
+
+def test_late_guest_is_greeted_with_the_disclosure_and_current_step(
+    api, clean_db: Engine, sim
+) -> None:  # type: ignore[no-untyped-def]
+    s, sess, row = _ready(api, clean_db)
+    clock, room = Clock(row.start_at), FakeRoom()
+    eng = _engine(clean_db, sess["id"], clock, room)
+    asyncio.run(eng.start())
+    asyncio.run(eng.tick())
+    before = len(room.sent)
+    room.join("p-9", "Ben")
+    room.join("ai-host", "Maya")  # the host itself is not greeted
+    asyncio.run(eng.tick())
+    new = [m["payload"] for m in room.sent[before:]]
+    greet = [p for p in new if p.get("kind") == "disclosure"]
+    assert len(greet) == 1 and "Ben" in greet[0]["text"] and "AI assistant" in greet[0]["text"]
+    assert any(p.get("type") == "stage" and p["index"] == 0 for p in new)
+    assert _events(clean_db, sess["id"]).count("step.shown") == 1
