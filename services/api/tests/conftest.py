@@ -9,6 +9,8 @@ from sqlalchemy import Engine, create_engine, text
 
 from app.core.config import Settings
 
+pytest_plugins = ["tests.meeting_helpers"]
+
 API_DIR = Path(__file__).resolve().parents[1]
 TEST_DB_URL = os.environ.get(
     "TEST_DATABASE_URL",
