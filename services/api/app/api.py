@@ -16,6 +16,7 @@ from app.modules.lead_imports.routes import router as lead_imports_router
 from app.modules.orchestration.routes import router as orchestration_router
 from app.modules.qualification.routes import router as qualification_router
 from app.modules.research.routes import router as research_router
+from app.modules.scheduling.routes import router as scheduling_router
 from app.modules.tenants.routes import router as tenants_router
 from app.modules.tools.routes import router as tools_router
 
@@ -36,3 +37,4 @@ api_router.include_router(orchestration_router)
 api_router.include_router(conversations_router)
 api_router.include_router(chat_router)
 api_router.include_router(demos_router)
+api_router.include_router(scheduling_router)
