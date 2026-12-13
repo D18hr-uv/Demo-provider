@@ -31,6 +31,15 @@ class Settings(BaseSettings):
     reply_domain: str = "replies.aisw.local"
     webhook_secret: str = "local-dev-webhook-secret"
     public_web_url: str = "http://localhost:3000"
+    # P9 meeting transport. Local `livekit-server --dev` uses the public dev key/secret below;
+    # pointing these at LiveKit Cloud is the only change needed to go remote.
+    meeting_provider: str = "livekit"
+    livekit_url: str = "ws://127.0.0.1:7880"
+    livekit_api_url: str = "http://127.0.0.1:7880"
+    livekit_api_key: str = "devkey"
+    livekit_api_secret: str = "secret"
+    host_step_seconds: int = 40
+    voice_enabled: bool = False
 
     @field_validator("database_url")
     @classmethod

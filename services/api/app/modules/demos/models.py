@@ -44,7 +44,9 @@ SESSION_STATUSES = (
 )
 TERMINAL_SESSION = ("completed", "cancelled", "no_show", "failed")
 ROLES = ("attendee", "observer", "cohost")
-ROOM_MODES = ("PLANNED", "LOCAL", "SANDBOX", "LIVE")
+ROOM_MODES = ("PLANNED", "LOCAL", "SANDBOX", "LIVE", "SIMULATED")
+HOST_STATES = ("none", "claimed", "connected", "fallback", "ended")
+CONTROLLERS = ("ai", "human")
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -208,6 +210,8 @@ class DemoSession(IdMixin, Base):
         CheckConstraint(_in("mode", SESSION_MODES), name="mode_valid"),
         CheckConstraint(_in("status", SESSION_STATUSES), name="status_valid"),
         CheckConstraint(_in("provider_mode", ROOM_MODES), name="provider_mode_valid"),
+        CheckConstraint(_in("host_state", HOST_STATES), name="host_state_valid"),
+        CheckConstraint(_in("controller", CONTROLLERS), name="controller_valid"),
         CheckConstraint("end_at > start_at", name="time_order"),
         CheckConstraint("capacity BETWEEN 1 AND 50", name="capacity_valid"),
         Index("ix_demo_sessions_tenant_start", "tenant_id", "start_at"),
@@ -228,6 +232,15 @@ class DemoSession(IdMixin, Base):
     room_ref: Mapped[str | None] = mapped_column(Text)
     provider_mode: Mapped[str] = mapped_column(Text, nullable=False, server_default="PLANNED")
     reminder_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # P9 AI host lease (exactly-once join) and who controls the room.
+    host_state: Mapped[str] = mapped_column(Text, nullable=False, server_default="none")
+    host_worker_id: Mapped[str | None] = mapped_column(Text)
+    host_heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    controller: Mapped[str] = mapped_column(Text, nullable=False, server_default="ai")
+    controller_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    current_step: Mapped[int] = mapped_column(Integer, nullable=False, server_default="-1")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     end_reason: Mapped[str | None] = mapped_column(Text)

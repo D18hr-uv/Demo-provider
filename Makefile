@@ -8,7 +8,7 @@ API_PORT  ?= 8000
 WEB_PORT  ?= 3000
 
 .PHONY: help setup services dev-api dev-web migrate worker eval test test-api test-web lint format \
-        reset reset-demo seed teardown check-secrets e2e
+        reset reset-demo seed teardown check-secrets e2e dev-livekit dev-host
 
 help:
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk -F':.*?## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -34,6 +34,12 @@ dev-api: ## Run the API on :8000 with reload
 
 dev-web: ## Run the web app on :3000
 	cd $(WEB_DIR) && npm run dev -- --port $(WEB_PORT)
+
+dev-livekit: ## Run the local LiveKit meeting server on :7880 (LIVEKIT_BIND=0.0.0.0 for the same Wi-Fi)
+	livekit-server --dev --bind $${LIVEKIT_BIND:-127.0.0.1}
+
+dev-host: ## Run the AI demo host worker (joins due demo rooms)
+	cd $(API_DIR) && uv run python -m app.modules.meeting.host_worker
 
 migrate: ## Apply database migrations to the dev database
 	cd $(API_DIR) && uv run alembic upgrade head
