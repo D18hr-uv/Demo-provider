@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
-from app.modules.conversations.models import Message
+from app.modules.conversations.models import Conversation, Message
 from app.modules.crm.models import Lead, PipelineStage
 from app.modules.demos.models import DemoEvent, DemoReport
 from tests.conftest import add_member, register
@@ -178,3 +178,31 @@ def test_overview_kpis_and_permissions(api, clean_db: Engine) -> None:  # type: 
     add_member(clean_db, s["tenant"]["id"], u["id"], "sales_member")
     for p in ("overview", "sales-funnel", "demos"):
         assert member.get(f"/api/v1/analytics/{p}", headers=s["h"]).status_code == 403
+
+
+def test_reply_rate_counts_only_replies_from_contacted_leads(api, clean_db: Engine) -> None:  # type: ignore[no-untyped-def]
+    # P11 review: a lead that wrote in (website chat) without being contacted is not a "reply".
+    s = _funnel_data(api, clean_db)
+    tenant = uuid.UUID(s["tenant"]["id"])
+    with Session(clean_db) as db, db.begin():
+        lead = db.scalars(
+            select(Lead).where(Lead.tenant_id == tenant).order_by(Lead.created_at.desc())
+        ).first()
+        assert lead is not None
+        conv = Conversation(
+            tenant_id=tenant, lead_id=lead.id, channel="webchat", reply_token=uuid.uuid4().hex
+        )
+        db.add(conv)
+        db.flush()
+        db.add(
+            Message(
+                tenant_id=tenant, conversation_id=conv.id, direction="in", sender_type="contact",
+                body="Hi, is there a price list?", status="received", provider_mode="LOCAL",
+            )
+        )
+    r = s["c"].get(f"/api/v1/analytics/sales-funnel?{_period()}", headers=s["h"])
+    m = _by_key(r.json()["data"])
+    assert m["leads_contacted"]["value"] == 1
+    assert m["leads_replied"]["value"] == 1
+    assert (m["reply_rate"]["numerator"], m["reply_rate"]["denominator"]) == (1, 1)
+    assert m["reply_rate"]["value"] == 100.0

@@ -22,7 +22,31 @@ async function noSidewaysScroll(page: Page) {
   expect(scroll, `${page.url()} scrolls sideways`).toBeLessThanOrEqual(client + 1);
 }
 
-async function seededSession(page: Page) {
+/** Every visible, enabled control in <main> is reached by pressing Tab. */
+async function everyControlReachableByTab(page: Page) {
+  const want = await page.evaluate(() => {
+    const els = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        "main a[href], main button, main input, main select, main textarea, main summary",
+      ),
+    ).filter(
+      (e) => !(e as HTMLButtonElement).disabled && e.offsetParent !== null && e.tabIndex >= 0,
+    );
+    els.forEach((e, i) => e.setAttribute("data-tab-check", String(i)));
+    return els.length;
+  });
+  await page.locator("body").focus();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const seen = new Set<string>();
+  for (let i = 0; i < want * 2 + 20 && seen.size < want; i++) {
+    await page.keyboard.press("Tab");
+    const id = await page.evaluate(() => document.activeElement?.getAttribute("data-tab-check"));
+    if (id) seen.add(id);
+  }
+  expect(seen.size, `${page.url()}: ${seen.size} of ${want} controls reached by Tab`).toBe(want);
+}
+
+async function seededSession(page: Page, startInMinutes = 60) {
   const tenants = (await (await page.request.get("/api/v1/tenants")).json()).data as {
     id: string;
     name: string;
@@ -32,7 +56,7 @@ async function seededSession(page: Page) {
   const h = { "X-Tenant-ID": tenantId };
   const demos = (await (await page.request.get("/api/v1/demos", { headers: h })).json()).data;
   const demo = demos.find((d: { status: string }) => d.status === "published");
-  const start = new Date(Date.now() + 60 * 60_000).toISOString();
+  const start = new Date(Date.now() + startInMinutes * 60_000).toISOString();
   const r = await page.request.post(`/api/v1/demos/${demo.id}/sessions`, {
     headers: h,
     data: { start_at: start, timezone: "UTC" },
@@ -103,6 +127,10 @@ test("main pages have no serious accessibility issues and work at phone width", 
   await expect(g.getByRole("heading").first()).toBeVisible();
   issues.push(...(await axe(g, "booking")));
   await noSidewaysScroll(g);
+  await g.getByRole("radio").first().click();
+  await expect(g.getByRole("button", { name: "Book this time" })).toBeVisible();
+  issues.push(...(await axe(g, "booking form")));
+  await noSidewaysScroll(g);
   await g.goto(joinUrl);
   await expect(g.getByRole("button", { name: "Join the lobby" })).toBeVisible();
   issues.push(...(await axe(g, "join")));
@@ -117,6 +145,7 @@ test("main pages have no serious accessibility issues and work at phone width", 
   await page.goto(`/demo-sessions/${sessionId}/report`);
   await expect(page.getByTestId("report-participants")).toBeVisible();
   issues.push(...(await axe(page, "report")));
+  await everyControlReachableByTab(page);
 
   const owner = await phone.newPage();
   await owner.context().addCookies(await page.context().cookies());
@@ -139,7 +168,7 @@ test("a guest can join the lobby with the keyboard alone", async ({ page }) => {
   test.setTimeout(120_000);
   resetAndSeed();
   await signInFounder(page);
-  const { joinUrl } = await seededSession(page);
+  const { joinUrl } = await seededSession(page, 7); // the lobby opens 10 minutes before the start
   await page.context().clearCookies();
   await page.goto(joinUrl);
   const name = page.getByLabel("Your name (shown to the host)");
@@ -153,6 +182,8 @@ test("a guest can join the lobby with the keyboard alone", async ({ page }) => {
       return a ? `${a.tagName}:${a.getAttribute("type") ?? ""}:${a.textContent?.trim() ?? ""}` : "";
     });
     reached.push(el);
+    if (el.startsWith("INPUT:email"))
+      await page.keyboard.type("keyboard.guest@visitor.example.com");
     if (el.startsWith("INPUT:checkbox")) await page.keyboard.press("Space");
     if (el.includes("Join the lobby")) {
       await page.keyboard.press("Enter");
@@ -163,7 +194,8 @@ test("a guest can join the lobby with the keyboard alone", async ({ page }) => {
     reached.some((r) => r.includes("Join the lobby")),
     reached.join(" | "),
   ).toBeTruthy();
-  await expect(page.getByText(/lobby/i).first()).toBeVisible();
+  await expect(page.getByTestId("lobby-status")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Join the lobby" })).toHaveCount(0);
 });
 
 test("the accessibility check itself catches a real problem", async ({ page }) => {
@@ -172,4 +204,40 @@ test("the accessibility check itself catches a real problem", async ({ page }) =
   );
   const found = await axe(page, "bad");
   expect(found.some((f) => f.includes("label") || f.includes("button-name"))).toBeTruthy();
+});
+
+test("a guest can book a time with the keyboard alone", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  resetAndSeed();
+  await signInFounder(page);
+  const { bookUrl } = await seededSession(page);
+  const guest = await browser.newContext();
+  const g = await guest.newPage();
+  await g.goto(bookUrl);
+  await expect(g.getByRole("radio").first()).toBeVisible();
+  await everyControlReachableByTab(g);
+  await g.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const press = async (until: (el: string) => boolean, max = 600) => {
+    for (let i = 0; i < max; i++) {
+      await g.keyboard.press("Tab");
+      const el = await g.evaluate(() => {
+        const a = document.activeElement as HTMLElement | null;
+        return a
+          ? `${a.tagName}|${a.getAttribute("role") ?? ""}|${a.getAttribute("name") ?? ""}|${a.textContent?.trim() ?? ""}`
+          : "";
+      });
+      if (until(el)) return el;
+    }
+    throw new Error("not reached by Tab");
+  };
+  await press((el) => el.includes("|radio|"));
+  await g.keyboard.press("Enter");
+  await press((el) => el.startsWith("INPUT||name|"));
+  await g.keyboard.type("Keyboard Guest");
+  await press((el) => el.startsWith("INPUT||email|"));
+  await g.keyboard.type("keyboard.guest@visitor.example.com");
+  await press((el) => el.includes("Book this time"));
+  await g.keyboard.press("Enter");
+  await expect(g.getByRole("heading", { name: "You are booked" })).toBeVisible();
+  await guest.close();
 });

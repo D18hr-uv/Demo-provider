@@ -14,7 +14,7 @@ OUT="$ROOT/docs/investor/evidence"
 SUMMARY="$OUT/run-summary.md"
 mkdir -p "$OUT"
 SHA="$(git -C "$ROOT" rev-parse --short HEAD)"
-DIRTY="$(git -C "$ROOT" status --porcelain | grep -v '^??' | wc -l | tr -d ' ')"
+DIRTY="$(git -C "$ROOT" status --porcelain | { grep -v '^??' || true; } | wc -l | tr -d ' ')"
 
 {
   echo "# Investor run — repeatability"

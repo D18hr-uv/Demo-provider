@@ -103,10 +103,26 @@ def _at_or_past(db: Session, tenant_id: uuid.UUID, code: str, cohort: Any) -> in
     return int(db.scalar(q) or 0)
 
 
-def _leads_with_message(db: Session, tenant_id: uuid.UUID, direction: str, cohort: Any) -> int:
+def _sent_out(tenant_id: uuid.UUID) -> Any:
+    return (
+        select(Conversation.lead_id)
+        .join(Message, Message.conversation_id == Conversation.id)
+        .where(
+            Conversation.tenant_id == tenant_id,
+            Message.direction == "out",
+            Message.sent_at.is_not(None),
+        )
+    )
+
+
+def _leads_with_message(
+    db: Session, tenant_id: uuid.UUID, direction: str, cohort: Any, contacted_only: bool = False
+) -> int:
     cond = [Message.direction == direction]
     if direction == "out":
         cond.append(Message.sent_at.is_not(None))
+    if contacted_only:
+        cohort = and_(cohort, Lead.id.in_(_sent_out(tenant_id)))
     q = (
         select(func.count(distinct(Lead.id)))
         .select_from(Lead)
@@ -129,7 +145,8 @@ def sales_funnel(
     )
     qualified = _at_or_past(db, tenant_id, "qualified", cohort)
     contacted = _leads_with_message(db, tenant_id, "out", cohort)
-    replied = _leads_with_message(db, tenant_id, "in", cohort)
+    # A reply counts only from a lead we contacted, so the reply rate can never pass 100 %.
+    replied = _leads_with_message(db, tenant_id, "in", cohort, contacted_only=True)
     booked = int(
         db.scalar(
             select(func.count())
@@ -206,7 +223,7 @@ def sales_funnel(
             "Leads who replied",
             "engagement",
             replied,
-            f"{cohort_note} Counted when at least one inbound message was received.",
+            f"{cohort_note} Counted when a lead we sent a message to wrote back at least once.",
             "messages, conversations",
             p,
             now,

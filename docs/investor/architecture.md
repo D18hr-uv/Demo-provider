@@ -27,8 +27,11 @@ flowchart LR
 ```
 
 - **API** — every business rule, tenant check and permission check. Tenant scope comes from the
-  signed-in membership and the `X-Tenant-ID` header; every query filters by tenant
-  (`tests/integration/test_route_sweep.py` checks all routes).
+  signed-in membership and the `X-Tenant-ID` header, and queries filter by tenant.
+  `tests/integration/test_route_sweep.py` checks every route in the API schema for sign-in, and
+  calls every route as a second tenant (ids, list filters and generated request bodies pointing at
+  the first tenant's records) to check nothing of the first tenant is returned or changed. Generated
+  bodies are a heuristic: a write that only runs with very specific input may not be exercised.
 - **Background worker** — runs agents step by step under the policy engine, sends queued messages,
   processes uploaded knowledge; recovers unfinished work after a crash.
 - **AI host worker** — claims due demo sessions, joins the LiveKit room as the labelled AI host,
