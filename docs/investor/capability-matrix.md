@@ -6,7 +6,7 @@ Labels: **LOCAL_REAL** real function on local infrastructure and data; **SANDBOX
 
 | ID | Capability | Status | Limitation in this prototype | Funded target | Evidence |
 |---|---|---|---|---|---|
-| F-001 | Multi-tenant workspaces | LOCAL_REAL | Tenant checks are in application code; no database row-level security yet. | Row-level security, regional cells | `services/api/tests/integration/test_tenants.py`<br>`services/api/tests/integration/test_transactions.py` |
+| F-001 | Multi-tenant workspaces | LOCAL_REAL | Tenant checks are in application code; no database row-level security yet. | Row-level security, regional cells | `services/api/tests/integration/test_tenants.py`<br>`services/api/tests/integration/test_route_sweep.py` |
 | F-002 | Business configuration | LOCAL_REAL | Two synthetic businesses are seeded; no customer has configured one. | Fully working | `services/api/tests/integration/test_businesses.py`<br>`services/api/tests/integration/test_catalog.py` |
 | F-003 | Agent builder | LOCAL_REAL | Fixed roles and tools; no custom tool authoring. | Permission-bound tools | `services/api/tests/integration/test_agents.py`<br>`services/api/tests/integration/test_grants.py` |
 | F-004 | Knowledge engine | LOCAL_REAL | Local keyword/embedding search on uploaded files; answers are extractive, no hosted language model. | Source rights and freshness at scale | `services/api/tests/integration/test_knowledge_search.py`<br>`services/api/tests/integration/test_knowledge_lifecycle.py` |
@@ -33,6 +33,6 @@ Labels: **LOCAL_REAL** real function on local infrastructure and data; **SANDBOX
 | F-025 | Governance | LOCAL_REAL | Policy engine and approvals work; policy administration screens are minimal. | Full policy administration | `services/api/tests/integration/test_governance.py`<br>`services/api/tests/integration/test_approvals.py` |
 | F-026 | Privacy workflows | PLANNED | Suppression (do-not-contact) works; export, retention and deletion workflows are not built. | Jurisdiction-complete workflows validated by counsel | — |
 | F-027 | Global cloud | PLANNED | Runs on one computer. | Regional cells and disaster recovery | — |
-| F-028 | Enterprise security assurance | LOCAL_REAL | Controls and test evidence only. No audit or certification. | Independent audits if pursued | `services/api/tests/integration/test_tenants.py`<br>`services/api/tests/integration/test_browser_egress.py` |
+| F-028 | Enterprise security assurance | LOCAL_REAL | Controls and test evidence only. No audit or certification. | Independent audits if pursued | `services/api/tests/integration/test_route_sweep.py`<br>`services/api/tests/integration/test_privacy_regression.py`<br>`services/api/tests/integration/test_browser_egress.py` |
 
 Totals: LOCAL_REAL 18, SIMULATED 4, PLANNED 6

@@ -26,7 +26,7 @@ class Capability:
 
 CAPABILITIES: tuple[Capability, ...] = (
     Capability("F-001", "Multi-tenant workspaces", "LOCAL_REAL",
-               (T + "test_tenants.py", T + "test_transactions.py"),
+               (T + "test_tenants.py", T + "test_route_sweep.py"),
                "Tenant checks are in application code; no database row-level security yet.",
                "Row-level security, regional cells"),
     Capability("F-002", "Business configuration", "LOCAL_REAL",
@@ -110,7 +110,8 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability("F-027", "Global cloud", "PLANNED", (),
                "Runs on one computer.", "Regional cells and disaster recovery"),
     Capability("F-028", "Enterprise security assurance", "LOCAL_REAL",
-               (T + "test_tenants.py", T + "test_browser_egress.py"),
+               (T + "test_route_sweep.py", T + "test_privacy_regression.py",
+                T + "test_browser_egress.py"),
                "Controls and test evidence only. No audit or certification.",
                "Independent audits if pursued"),
 )  # fmt: skip
