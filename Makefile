@@ -7,7 +7,7 @@ WEB_DIR   := apps/web
 API_PORT  ?= 8000
 WEB_PORT  ?= 3000
 
-.PHONY: investor-run capability-matrix help setup services dev-api dev-web dev-sample migrate worker eval test test-api test-web lint format \
+.PHONY: evidence investor-run capability-matrix help setup services dev-api dev-web dev-sample migrate worker eval test test-api test-web lint format \
         reset reset-demo seed teardown check-secrets e2e dev-livekit dev-host
 
 help:
@@ -80,6 +80,9 @@ worker: ## Run the background worker: agent runs + knowledge jobs; recovers work
 
 eval: ## Run the qualification evaluation set and rewrite docs/reports/qualification-eval.md
 	cd $(API_DIR) && uv run python -m app.modules.qualification.evaluation
+
+evidence: ## Collect the investor evidence pack for this commit (docs/investor/evidence/<sha>/)
+	bash scripts/evidence-pack.sh
 
 investor-run: ## Run the investor script end to end 3x from clean resets of the TEST database
 	bash scripts/investor-run.sh 3

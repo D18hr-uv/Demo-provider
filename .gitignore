@@ -33,3 +33,4 @@ storage/
 # P11 investor evidence: commit the summaries, not logs or videos
 docs/investor/evidence/**/*.log
 docs/investor/evidence/**/*.webm
+docs/investor/evidence/*/logs/

@@ -21,7 +21,7 @@ Build design: `docs/superpowers/specs/2026-12-11-stage-a-prototype-design.md`.
 | P8 | Demo Studio and scheduling: reusable demos (host agent, approved knowledge, flow, files, allowed websites, access and recording rules) with autosaved drafts, preview, and immutable published versions; weekly availability in the business timezone (DST-safe, stored in UTC); public booking pages with double-booking protection, idempotent bookings, confirmation/reschedule/cancel/reminder emails in Mailpit; group sessions with limited, revocable, hashed join links; public join page with AI disclosure, recording and privacy notice, and a lobby. Session lifecycle runs in the worker (lobby opens, no-show, host unavailable). The live room is PLANNED until P9 | done |
 | P9 | Meeting room and AI host: a real WebRTC room on this computer (LiveKit, `LOCAL_REAL`) with camera/microphone check, participant tiles and chat; an AI host worker joins as a data-only participant, posts the AI notice, steps through the published flow and answers guest questions from approved knowledge with sources (text only — voice is `DISABLED` by a budget flag). Staff watch as observers or join as co-host, take over (the AI stops at once), hand back, or end the demo. If the host cannot join, guests get the static presentation | done |
 | P10 | Browser demo and report: in a demo step the AI host opens, clicks, types into and points at a local sample product (synthetic data) in an isolated browser — only allowed sites, every request and redirect checked, internal addresses blocked, no credentials in the browser — and guests see a captioned screenshot after each action (not live video). A failed action falls back to the step text. After the demo a report shows attendance, steps, browser actions, questions and answers, open points, objections and usage with an estimated prototype charge (INR rate card, nothing billed); the owner corrects it and approves it into the lead's timeline with a follow-up task | done |
-| P11 | Investor readiness | planned |
+| P11 | Investor readiness: usage and cost dashboard with the prototype rate card; funnel and demo analytics where every number states how it is counted; a capability truth matrix (in the app and `docs/investor/`) and live environment status; the 10-minute investor script as one end-to-end test that passes three times in a row from clean resets; a sweep of every API route for missing sign-in and cross-tenant access; accessibility, phone-width and keyboard checks; runbook, architecture, roadmap, limitations and an evidence pack | done |
 
 ## Capability modes
 
@@ -76,6 +76,15 @@ Demo Studio → Flow → a section step → "Browser actions" (open, click, type
 only the sample product or the demo's allowed websites). When the session ends, the session page links
 to its report: correct the outcome, then "Add to the lead's timeline" creates the activity and a
 follow-up task on the booked lead. Usage per session is under `GET /api/v1/usage/events`.
+
+**Investor readiness (P11):** **Analytics** (funnel and demo metrics; open "How this is counted" on
+any number), **Usage** (usage by feature with the prototype rate card) and **Status** (what is real,
+simulated or planned, and which local services are running) are in the top bar; the dashboard shows
+this month's KPIs. Seeded workspaces are labelled synthetic. For an investor demo follow
+`docs/investor/runbook.md` and `docs/investor/script.md`. `make investor-run` runs the whole
+investor script three times from clean resets of the test database; `make evidence` collects the
+evidence pack for the current commit. Architecture, roadmap, limitations and the capability matrix
+are in `docs/investor/` (`make capability-matrix` regenerates the matrix).
 
 Sign-in is **prototype-only** (local email + password). Production identity (OIDC/MFA) is a Stage B item.
 
