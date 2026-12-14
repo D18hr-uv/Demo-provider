@@ -41,7 +41,7 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: /(meeting|browser-demo)\.spec\.ts/,
+      testIgnore: /(meeting|browser-demo|investor)\.spec\.ts/,
     },
     // The meeting tests run several browsers with live media: run them after the rest, so they
     // neither starve nor are starved by the other tests.
@@ -50,6 +50,13 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
       testMatch: /(meeting|browser-demo)\.spec\.ts/,
       dependencies: ["chromium"],
+    },
+    {
+      // Resets the test database and seeds it, so it runs after everything else.
+      name: "investor",
+      use: { ...devices["Desktop Chrome"], video: "on" },
+      testMatch: /investor\.spec\.ts/,
+      dependencies: ["meeting"],
     },
   ],
   webServer: [

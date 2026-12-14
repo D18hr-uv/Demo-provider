@@ -9,7 +9,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import update
+from sqlalchemy import func, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
@@ -100,6 +100,8 @@ def claim(
     values: dict[str, Any] = {"status": to}
     if to in TERMINAL_SESSION:
         values.update(ended_at=now, end_reason=reason)
+    if to == "live":  # as transition() does: the first time it goes live is when it started
+        values["started_at"] = func.coalesce(DemoSession.started_at, now)
     won = db.scalar(
         update(DemoSession)
         .where(DemoSession.id == session_id, DemoSession.status == frm)
