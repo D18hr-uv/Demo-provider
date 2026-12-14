@@ -4,6 +4,7 @@ import { useState } from "react";
 import ui from "@/components/ui/ui.module.css";
 import { costText, FEATURE_NAMES } from "@/features/demos/report";
 import { useSession } from "@/features/session/SessionProvider";
+import { ModeBadge } from "@/features/status/ModeBadge";
 import { useTenantData } from "@/lib/api/useTenantData";
 import { type RateCard, summaryPath, thisMonth, type UsageSummary } from "./usage";
 
@@ -34,7 +35,7 @@ function SummaryTable({ s }: { s: UsageSummary }) {
               <td>{featureName(r.feature)}</td>
               <td>{r.provider}</td>
               <td>
-                <span className={ui.badge}>{r.mode}</span>
+                <ModeBadge mode={r.mode} />
               </td>
               <td>
                 {r.quantity} {r.unit}

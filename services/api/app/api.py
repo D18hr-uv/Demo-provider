@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.core.capability_routes import router as capability_router
 from app.modules.agents.routes import router as agents_router
 from app.modules.analytics.routes import router as analytics_router
 from app.modules.businesses.routes import router as businesses_router
@@ -53,4 +54,5 @@ api_router.include_router(meeting_router)
 api_router.include_router(public_meeting_router)
 api_router.include_router(usage_router)
 api_router.include_router(analytics_router)
+api_router.include_router(capability_router)
 api_router.include_router(demo_reports_router)
