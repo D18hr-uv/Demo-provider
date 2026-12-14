@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Engine, Integer, func, select
+from sqlalchemy import Engine, Integer, func, select, update
 from sqlalchemy.orm import Session
 
 from app.modules.agents.models import Agent
@@ -77,6 +77,9 @@ def seed_demo(db: Session) -> SeedResult:
             create_business(db, tenant.id, BusinessCreate(**spec["business"]))
             tenant_id = tenant.id
             created += 1
+        db.execute(
+            update(Tenant).where(Tenant.id == tenant_id).values(data_origin="synthetic_seed")
+        )
         _seed_catalog_and_agents(db, tenant_id, user.id, spec)
     return SeedResult(created=created, existing=existing)
 

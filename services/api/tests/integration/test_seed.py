@@ -174,3 +174,12 @@ def test_seed_knowledge_is_processed_approved_and_tenant_scoped(api) -> None:  #
     ).json()["data"]
     assert d["evidence"][0]["kind"] == "structured_fact"
     assert "INR 1499.00" in d["answer"]
+
+
+def test_seeded_workspaces_are_marked_synthetic(clean_db: Engine) -> None:
+    """P11: metrics on seeded workspaces are labelled synthetic seed data."""
+    with Session(clean_db) as db, db.begin():
+        seed_demo(db)
+    with clean_db.connect() as conn:
+        origins = conn.execute(text("SELECT DISTINCT data_origin FROM tenants")).scalars().all()
+    assert origins == ["synthetic_seed"]

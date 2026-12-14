@@ -4,6 +4,7 @@ import Link from "next/link";
 import ui from "@/components/ui/ui.module.css";
 import { useSession } from "@/features/session/SessionProvider";
 import { CreateTenantForm } from "@/features/tenants/CreateTenantForm";
+import { OverviewKpis } from "@/features/analytics/OverviewKpis";
 
 export default function DashboardPage() {
   const { state, activeMembership } = useSession();
@@ -16,6 +17,7 @@ export default function DashboardPage() {
           ? `Active workspace: ${activeMembership.tenant_name} (${activeMembership.role}).`
           : "You have no workspace yet. Create one to set up a business."}
       </p>
+      {activeMembership && <OverviewKpis tenantId={activeMembership.tenant_id} />}
       {activeMembership && (
         <section className={ui.card}>
           <p>

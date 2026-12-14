@@ -288,6 +288,13 @@
   border: 1px solid #eaeef2;
   border-radius: 8px;
   padding: 0.6rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.stat > strong {
+  font-size: 1.4rem;
 }
 
 .stat dt {

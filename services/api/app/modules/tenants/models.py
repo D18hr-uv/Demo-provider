@@ -22,6 +22,12 @@ class Tenant(IdMixin, TimestampMixin, Base):
     )
     locale: Mapped[str] = mapped_column(Text, nullable=False, server_default="en-IN")
     jurisdiction: Mapped[str] = mapped_column(Text, nullable=False, server_default="IN")
+    # P11: "synthetic_seed" for workspaces the demo seed made, so metrics are labelled as such.
+    data_origin: Mapped[str] = mapped_column(Text, nullable=False, server_default="user")
+
+    __table_args__ = (
+        CheckConstraint("data_origin IN ('user', 'synthetic_seed')", name="data_origin_valid"),
+    )
 
 
 class Membership(IdMixin, TimestampMixin, Base):
