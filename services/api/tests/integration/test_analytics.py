@@ -196,8 +196,13 @@ def test_reply_rate_counts_only_replies_from_contacted_leads(api, clean_db: Engi
         db.flush()
         db.add(
             Message(
-                tenant_id=tenant, conversation_id=conv.id, direction="in", sender_type="contact",
-                body="Hi, is there a price list?", status="received", provider_mode="LOCAL",
+                tenant_id=tenant,
+                conversation_id=conv.id,
+                direction="in",
+                sender_type="contact",
+                body="Hi, is there a price list?",
+                status="received",
+                provider_mode="LOCAL",
             )
         )
     r = s["c"].get(f"/api/v1/analytics/sales-funnel?{_period()}", headers=s["h"])

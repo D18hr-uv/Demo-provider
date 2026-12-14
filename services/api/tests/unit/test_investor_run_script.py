@@ -17,7 +17,8 @@ def test_runs_on_a_clean_tree_and_writes_the_summary(tmp_path: Path) -> None:
     # Zero runs: exercises everything except the browser.
     r = subprocess.run(
         ["bash", str(tmp_path / "scripts" / "investor-run.sh"), "0"],
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
     )
     assert r.returncode == 0, r.stderr
     summary = (tmp_path / "docs/investor/evidence/run-summary.md").read_text()
