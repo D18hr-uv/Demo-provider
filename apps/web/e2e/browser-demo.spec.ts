@@ -95,7 +95,8 @@ async function setup(page: Page, id: string) {
   });
   expect(booked.ok(), await booked.text()).toBeTruthy();
   const out = (await booked.json()).data;
-  const list = (await (await page.request.get("/api/v1/demo-sessions", { headers: h })).json()).data;
+  const list = (await (await page.request.get("/api/v1/demo-sessions", { headers: h })).json())
+    .data;
   const sessionId = list[0].id as string;
   // The booked slot can be up to 30 minutes away: start it now so the test need not wait.
   execFileSync("psql", [

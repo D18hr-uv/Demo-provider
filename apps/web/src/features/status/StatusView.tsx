@@ -40,16 +40,13 @@ export function StatusView() {
       </section>
       <section className={ui.card} aria-labelledby="labels">
         <h2 id="labels">Labels</h2>
-        <dl className={ui.meta}>
+        <ul className={ui.list}>
           {Object.entries(LABEL_TEXT).map(([k, v]) => (
-            <div key={k}>
-              <dt>
-                <ModeBadge mode={k} /> {counts[k] ?? 0}
-              </dt>
-              <dd>{v}</dd>
-            </div>
+            <li key={k}>
+              <ModeBadge mode={k} /> {counts[k] ?? 0} — {v}
+            </li>
           ))}
-        </dl>
+        </ul>
       </section>
       <section className={ui.card} aria-labelledby="matrix">
         <h2 id="matrix">Capability truth matrix</h2>

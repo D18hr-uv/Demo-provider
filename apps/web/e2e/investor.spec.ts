@@ -1,38 +1,13 @@
 import { execFileSync } from "node:child_process";
-import path from "node:path";
 import { chromium, expect, type Locator, type Page, test } from "@playwright/test";
+import { resetAndSeed, signInFounder, TEST_DB } from "./seeded";
 
 // P11-04: the 10-minute investor script (spec "Investor demo"), end to end on a clean reset of
 // the seeded synthetic businesses. Each run starts from an empty database, so three runs in a
 // row prove repeatability (scripts/investor-run.sh).
-const TEST_DB = "postgresql://aisw:aisw_local_only@localhost:5432/aisw_test";
-const API_DIR = path.resolve(__dirname, "../../../services/api");
 const MAILPIT = "http://localhost:8025";
 const field = (scope: Page | Locator, label: string | RegExp) =>
   scope.getByLabel(label, { exact: typeof label === "string" }).filter({ visible: true });
-
-function resetAndSeed() {
-  execFileSync("psql", [
-    TEST_DB,
-    "-v",
-    "ON_ERROR_STOP=1",
-    "-c",
-    "DO $$ DECLARE t text; BEGIN FOR t IN SELECT tablename FROM pg_tables " +
-      "WHERE schemaname = 'public' AND tablename <> 'alembic_version' LOOP " +
-      "EXECUTE format('TRUNCATE %I CASCADE', t); END LOOP; END $$;",
-  ]);
-  execFileSync("uv", ["run", "python", "-m", "app.seeds.demo"], {
-    cwd: API_DIR,
-    env: {
-      ...process.env,
-      APP_ENV: "local", // the seed refuses other environments; the database is the test one
-      DATABASE_URL: TEST_DB.replace("postgresql://", "postgresql+psycopg://"),
-      STORAGE_DIR: path.resolve(API_DIR, "../../storage/e2e"),
-      DEMO_SANDBOX_ORIGINS: '["http://127.0.0.1:8310"]',
-    },
-    stdio: "pipe",
-  });
-}
 
 test("the investor script runs end to end on a clean reset", async ({ page, baseURL }) => {
   test.setTimeout(240_000);
@@ -40,10 +15,7 @@ test("the investor script runs end to end on a clean reset", async ({ page, base
   const run = Date.now();
 
   // Minute 0-1: one platform, two businesses configured without code.
-  await page.goto("/login");
-  await field(page, /^Email/).fill("founder@example.test");
-  await field(page, /^Password/).fill("local-demo-password");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signInFounder(page);
   const switcher = field(page, "Active tenant");
   await expect(switcher).toContainText("Northstar Flow");
   await expect(switcher).toContainText("BrightPath Academy");
