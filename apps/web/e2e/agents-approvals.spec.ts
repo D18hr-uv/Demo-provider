@@ -75,12 +75,17 @@ test("run an outreach agent, edit and approve its email, see it queued once for 
   await expect(card).toHaveCount(1);
   await expect(card).toContainText("LOCAL");
   await expect(card).toContainText("needs a person's approval");
-  await card.getByRole("button", { name: "Edit and resubmit" }).click();
-  await field(card, "Subject").fill(`A quick idea for Kestrel ${id}`);
-  await card.getByRole("button", { name: "Resubmit for approval" }).click();
-  await expect(page.getByTestId("approval-preview")).toContainText(
-    `A quick idea for Kestrel ${id}`,
-  );
+  // The dev server can reload every open page when another test compiles a new route, which
+  // resets the card mid-edit; retry the edit until the new version is shown (never twice).
+  const subject = `A quick idea for Kestrel ${id}`;
+  await expect(async () => {
+    if (!((await page.getByTestId("approval-preview").textContent()) ?? "").includes(subject)) {
+      await card.getByRole("button", { name: "Edit and resubmit" }).click({ timeout: 5_000 });
+      await field(card, "Subject").fill(subject, { timeout: 5_000 });
+      await card.getByRole("button", { name: "Resubmit for approval" }).click({ timeout: 5_000 });
+    }
+    await expect(page.getByTestId("approval-preview")).toContainText(subject, { timeout: 5_000 });
+  }).toPass({ timeout: 45_000 });
   await page.getByTestId("approval-card").getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText("Nothing is waiting for approval.")).toBeVisible();
 

@@ -52,11 +52,18 @@ export default defineConfig({
       dependencies: ["chromium"],
     },
     {
-      // Resets the test database and seeds it, so it runs after everything else.
+      // These reset the test database and seed it, so they run after everything else and one
+      // project at a time (Playwright runs different files of one project in parallel).
+      name: "a11y",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: /investor-a11y\.spec\.ts/,
+      dependencies: ["meeting"],
+    },
+    {
       name: "investor",
       use: { ...devices["Desktop Chrome"], video: "on" },
-      testMatch: /investor(-a11y)?\.spec\.ts/,
-      dependencies: ["meeting"],
+      testMatch: /investor\.spec\.ts/,
+      dependencies: ["a11y"],
     },
   ],
   webServer: [
